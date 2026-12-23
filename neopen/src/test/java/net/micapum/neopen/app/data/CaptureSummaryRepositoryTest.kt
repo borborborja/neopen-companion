@@ -78,6 +78,18 @@ class CaptureSummaryRepositoryTest {
         assertFalse(query.contains("strokesJson"))
     }
 
+    @Test fun editingAnOldPageBringsItBackAndSearchFindsOcrTagsWithoutAccents() = runBlocking {
+        val edited = row("edited", 1).copy(
+            updatedAt = "2026-11-18T10:00:00Z",
+            transcriptionJson = Json.ocrJson(OcrResultDto(text = "Reunión", tags = listOf("Edició"))),
+            tagsJson = Json.tagsJson(listOf("no-sync-webdav")),
+        )
+        db.captures().upsert(listOf(edited, row("new", 17)))
+        assertEquals("edited", repo.recentSummaries(1, "2026-11-15").first().single().id)
+        assertEquals("edited", repo.searchCaptureSummaries("REUNION edicio").first().single().id)
+        assertTrue(repo.searchCaptureSummaries("no-sync").first().isEmpty())
+    }
+
     @Test fun notebookSummariesKeepManualOrderAndIdentityMetadata() = runBlocking {
         val later = row("later", 11, 2).copy(notebookId = "nb", position = 2)
         val first = row("first", 10, 1).copy(notebookId = "nb", position = 1, penId = "pen", bookInstanceId = "instance", assignmentId = "binding", assignmentRevision = 12, sealed = true)
@@ -103,6 +115,32 @@ class CaptureSummaryRepositoryTest {
         queries.clear()
         assertEquals(setOf("3.27.512.1", "epoch:1"), repo.supersededWritingPages().first())
         assertFalse(queries.first { it.startsWith("SELECT ") && it.contains("writingPageKey") }.contains("strokesJson"))
+    }
+
+    @Test fun editingTextPreservesMetadataAndRejectsAnOutdatedDraft() = runBlocking {
+        val result = OcrResultDto(title = "Acta", text = "Borrador", language = "ca", tags = listOf("Reunió"))
+        val page = row("page").copy(transcriptionJson = Json.ocrJson(result))
+        db.captures().upsertOne(page)
+        assertTrue(repo.editTranscription(page.id, "Borrador", "Corregido", sync = false))
+        assertFalse(repo.editTranscription(page.id, "Borrador", "Otro", sync = true))
+        assertEquals(result.copy(text = "Corregido"), repo.capture(page.id)?.transcription)
+        assertTrue(repo.outboxPeek(10).isEmpty())
+    }
+
+    @Test fun syncedCorrectionOnlyEnqueuesTheTranscriptAndKeepsTheInk() = runBlocking {
+        val page = row("page").copy(transcriptionJson = Json.ocrJson(OcrResultDto(text = "Original")))
+        db.captures().upsertOne(page)
+        assertTrue(repo.editTranscription(page.id, "Original", "Listo", sync = true))
+        val op = repo.outboxPeek(10).single()
+        assertEquals(OutboxKind.PUSH_TRANSCRIPTION, op.kind)
+        assertEquals(page.id, op.targetId)
+        val push = requireNotNull(Json.transcriptionPush.fromJson(op.payloadJson))
+        assertNull(push.tags)
+        assertNull(push.name)
+        assertNull(push.kind)
+        assertEquals("Listo", push.transcription.text)
+        assertEquals("", push.transcription.title)
+        assertEquals(page.strokesJson, db.captures().getById(page.id)?.strokesJson)
     }
 
     @Test fun visualFingerprintChangesWithUnsyncedInkAndPaperButNotRename() = runBlocking {

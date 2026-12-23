@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.micapum.neopen.app.graph
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.core.data.AppSettings
 import net.micapum.neopen.core.pen.KnownPen
 import net.micapum.neopen.core.pen.StrokePresets
@@ -48,6 +49,7 @@ class NotificationControlReceiver : BroadcastReceiver() {
                     }
                     ControlNotification.ACTION_TOGGLE_BG -> {
                         val on = !cur.backgroundEnabled
+                        if (on && !appCtx.hasPenAccess()) return@launch
                         graph.pen.autoReconnect = on
                         if (on && !graph.pen.state.value.connected) graph.pen.scanAndConnectAuto()
                         cur.copy(backgroundEnabled = on)

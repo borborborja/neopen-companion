@@ -36,10 +36,11 @@ internal suspend fun rasterizeThumbnail(
     background: Bitmap? = null,
     preset: String? = null,
 ): Bitmap {
-    Trace.beginSection("neopen.thumbnail")
-    try {
+    val context = currentCoroutineContext()
+    context.ensureActive()
+    return traceThumbnail {
         val model = buildModel(capture.strokes, capture.paper, pressureWidthEnabled = pressure, pressureWidthContrast = contrast)
-        currentCoroutineContext().ensureActive()
+        context.ensureActive()
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             val canvas = Canvas(bitmap)
@@ -58,7 +59,7 @@ internal suspend fun rasterizeThumbnail(
                 strokeJoin = Paint.Join.ROUND
             }
             for (poly in model.polylines) {
-                currentCoroutineContext().ensureActive()
+                context.ensureActive()
                 if (poly.points.isEmpty()) continue
                 paint.color = poly.color
                 val widths = poly.pointWidths
@@ -70,7 +71,7 @@ internal suspend fun rasterizeThumbnail(
                     paint.style = Paint.Style.STROKE
                 } else if (widths != null && widths.size == poly.points.size) {
                     for (i in 0 until poly.points.lastIndex) {
-                        if (i % 1024 == 0) currentCoroutineContext().ensureActive()
+                        if (i % 1024 == 0) context.ensureActive()
                         val from = poly.points[i]; val to = poly.points[i + 1]
                         paint.strokeWidth = (((widths[i] + widths[i + 1]) / 2f) * scale).coerceAtLeast(1f)
                         canvas.drawLine(from.x * scale + dx, from.y * scale + dy, to.x * scale + dx, to.y * scale + dy, paint)
@@ -85,13 +86,23 @@ internal suspend fun rasterizeThumbnail(
                     canvas.drawPath(path, paint)
                 }
             }
-            currentCoroutineContext().ensureActive()
-            return bitmap
+            context.ensureActive()
+            bitmap
         } catch (error: Throwable) {
             bitmap.recycle()
             throw error
         }
-    } finally { Trace.endSection() }
+    }
+}
+
+// La traza de Android pertenece al hilo que la abre. Nada puede suspenderla.
+private inline fun traceThumbnail(draw: () -> Bitmap): Bitmap {
+    try {
+        Trace.beginSection("neopen.thumbnail")
+        return draw()
+    } finally {
+        Trace.endSection()
+    }
 }
 
 private fun drawThumbnailPreset(canvas: Canvas, preset: String, box: RectF) {

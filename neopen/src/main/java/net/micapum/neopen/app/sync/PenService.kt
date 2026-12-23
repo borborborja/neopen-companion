@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import net.micapum.neopen.app.NeopenFullApp
 import net.micapum.neopen.app.R
 import net.micapum.neopen.app.graph
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.core.data.AppSettings
 
 /**
@@ -32,6 +33,10 @@ class PenService : Service() {
     private var observing = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!hasPenAccess()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val graph = applicationContext.graph
         val settings = graph.currentSettings
         startForeground(ControlNotification.NOTIF_ID, notif(settings))
@@ -87,8 +92,9 @@ class PenService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        fun start(context: Context) =
-            context.startForegroundService(Intent(context, PenService::class.java))
+        fun start(context: Context) {
+            if (context.hasPenAccess()) context.startForegroundService(Intent(context, PenService::class.java))
+        }
         fun stop(context: Context) =
             context.stopService(Intent(context, PenService::class.java))
     }

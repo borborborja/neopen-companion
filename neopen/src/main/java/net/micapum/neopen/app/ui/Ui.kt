@@ -1,11 +1,31 @@
 package net.micapum.neopen.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,7 +85,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -77,7 +97,7 @@ import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -88,14 +108,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -117,8 +135,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -146,7 +165,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -159,7 +177,6 @@ import net.micapum.neopen.app.data.OfflineImportWarning
 import net.micapum.neopen.app.data.PAPER_PRESETS
 import net.micapum.neopen.app.data.PaperPreset
 import net.micapum.neopen.app.data.paperFromPreset
-import net.micapum.neopen.app.render.ExportFormat
 import net.micapum.neopen.app.render.InkCanvas
 import net.micapum.neopen.app.render.OverlapPreview
 import net.micapum.neopen.app.render.buildModel
@@ -178,6 +195,7 @@ import net.micapum.neopen.core.data.phoneCapable
 import net.micapum.neopen.core.data.availabilityOf
 import net.micapum.neopen.core.data.sourceOf
 import net.micapum.neopen.core.data.SyncMode
+import net.micapum.neopen.app.WidgetTarget
 import net.micapum.neopen.app.widget.TAB_NOTEBOOKS
 import net.micapum.neopen.core.pen.PenStatus
 import net.micapum.neopen.core.pen.PenSettingFailure
@@ -190,7 +208,6 @@ private val NotebookColors = listOf(
 private enum class PageView { Grid, List, Large }
 
 private enum class NotebookView { Mosaic, Compact, List }
-private enum class ExportMode { Share, Save }
 
 private fun parseTags(s: String): List<String> =
     s.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -217,11 +234,7 @@ private enum class HomeTab(@StringRes val titleRes: Int, val icon: ImageVector) 
 }
 
 @Composable
-fun AppRoot(
-    vm: MainViewModel = viewModel(),
-    initialTab: String? = null,
-    initialNotebookId: String? = null,
-) {
+internal fun AppRoot(vm: MainViewModel, target: WidgetTarget?, onTargetHandled: () -> Unit) {
     val loadedSettings by vm.initialSettings.collectAsStateWithLifecycle()
     val settings = loadedSettings
     if (settings == null) {
@@ -264,7 +277,7 @@ fun AppRoot(
     }
 
     val notebooks by vm.notebooks.collectAsStateWithLifecycle()
-    var openNotebookId by rememberSaveable { mutableStateOf(initialNotebookId) }
+    var openNotebookId by rememberSaveable { mutableStateOf<String?>(null) }
     var openPageId by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -275,25 +288,37 @@ fun AppRoot(
     } else {
         buildList { add(HomeTab.INBOX); add(HomeTab.NOTEBOOKS); if (studioEnabled) add(HomeTab.BOOKS); add(HomeTab.PEN); add(HomeTab.SETTINGS) }
     }
-    var current by rememberSaveable(settings.appMode) {
-        mutableStateOf(
-            if (initialTab == TAB_NOTEBOOKS && HomeTab.NOTEBOOKS in tabs) HomeTab.NOTEBOOKS else tabs.first(),
-        )
+    var current by rememberSaveable(settings.appMode) { mutableStateOf(tabs.first()) }
+    LaunchedEffect(target) {
+        if (target == null) return@LaunchedEffect
+        if (HomeTab.INBOX in tabs) {
+            current = if (target.tab == TAB_NOTEBOOKS || target.notebookId != null) HomeTab.NOTEBOOKS else HomeTab.INBOX
+            openNotebookId = target.notebookId
+            openPageId = target.pageId
+        }
+        onTargetHandled()
     }
 
     val activeTab = if (current in tabs) current else tabs.first()
     LaunchedEffect(tabs) { if (current !in tabs) current = tabs.first() }
 
+    // Conserva la búsqueda, la posición y la vista al abrir una hoja y volver.
+    val screens = rememberSaveableStateHolder()
+    BackHandler(enabled = openPageId != null || openNotebookId != null) {
+        if (openPageId != null) openPageId = null else openNotebookId = null
+    }
     // Pantallas a pantalla completa (solo en modo completo).
     val pageId = openPageId
     if (pageId != null) {
-        PageViewer(vm, pageId, notebooks, onBack = { openPageId = null })
+        key(pageId) { PageViewer(vm, pageId, notebooks, onBack = { openPageId = null }) }
         return
     }
     val nbId = openNotebookId
     if (nbId != null) {
         val title = notebooks.firstOrNull { it.id == nbId }?.name ?: stringResource(R.string.notebook_fallback_title)
-        NotebookScreen(vm, nbId, title, notebooks, onOpenPage = { openPageId = it }, onBack = { openNotebookId = null })
+        screens.SaveableStateProvider("notebook-$nbId") {
+            NotebookScreen(vm, nbId, title, notebooks, onOpenPage = { openPageId = it }, onBack = { openNotebookId = null })
+        }
         return
     }
 
@@ -302,36 +327,42 @@ fun AppRoot(
     val offlineWarningCount by vm.pendingOfflineImportWarnings.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     Scaffold(
-        topBar = { HomeBar(stringResource(activeTab.titleRes), syncing, pending, status != null, onSync = vm::syncNow) },
+        topBar = {
+            val title = if (activeTab == HomeTab.INBOX) R.string.inbox_recent_title else activeTab.titleRes
+            HomeBar(stringResource(title), syncing, pending, status != null, onSync = vm::syncNow)
+        },
         floatingActionButton = {
             if (activeTab == HomeTab.NOTEBOOKS) {
                 FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Filled.Add, stringResource(R.string.notebook_new)) }
             }
         },
         bottomBar = {
+            val narrow = LocalConfiguration.current.screenWidthDp / tabs.size / LocalDensity.current.fontScale < 74
             NavigationBar {
                 tabs.forEach { t ->
+                    val label = stringResource(t.titleRes)
+                    val iconLabel = label.takeIf { narrow }
                     NavigationBarItem(
                         selected = activeTab == t,
                         onClick = { current = t },
                         icon = {
                             if (t == HomeTab.PEN) {
                                 Box {
-                                    Icon(t.icon, null)
+                                    Icon(t.icon, iconLabel)
                                     PenConnectionDot(vm, Modifier.align(Alignment.TopEnd))
                                 }
                             } else if (t == HomeTab.INBOX && offlineWarningCount > 0) {
                                 Box {
-                                    Icon(t.icon, null)
+                                    Icon(t.icon, iconLabel)
                                     Badge(Modifier.align(Alignment.TopEnd)) {
                                         Text(offlineWarningCount.coerceAtMost(99).toString())
                                     }
                                 }
                             } else {
-                                Icon(t.icon, null)
+                                Icon(t.icon, iconLabel)
                             }
                         },
-                        label = { Text(stringResource(t.titleRes)) },
+                        label = if (narrow) null else ({ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }),
                     )
                 }
             }
@@ -339,8 +370,12 @@ fun AppRoot(
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (activeTab) {
-                HomeTab.INBOX -> InboxScreen(vm, notebooks, onOpenPage = { openPageId = it })
-                HomeTab.NOTEBOOKS -> NotebooksScreen(vm, notebooks, onOpen = { openNotebookId = it }, onOpenPage = { openPageId = it }, onEdit = { editingId = it })
+                HomeTab.INBOX -> screens.SaveableStateProvider("inbox") {
+                    InboxScreen(vm, notebooks, onOpenPage = { openPageId = it })
+                }
+                HomeTab.NOTEBOOKS -> screens.SaveableStateProvider("notebooks") {
+                    NotebooksScreen(vm, notebooks, onOpen = { openNotebookId = it }, onOpenPage = { openPageId = it }, onEdit = { editingId = it })
+                }
                 HomeTab.PEN -> PenTabContent(vm)
                 HomeTab.BOOKS -> StudioBooksScreen(vm)
                 HomeTab.SETTINGS -> SettingsScreen(vm)
@@ -375,7 +410,7 @@ private fun HomeBar(
     onSync: () -> Unit,
 ) {
     TopAppBar(
-        title = { Text(title) },
+        title = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         actions = {
             if (pending > 0) {
                 Badge { Text(pending.toString()) }
@@ -422,6 +457,7 @@ private fun SetupWizard(vm: MainViewModel) {
     var pw by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf(AppMode.FULL) }
     val check by vm.serverCheck.collectAsStateWithLifecycle()
+    BackHandler(enabled = step > 0) { step = 0 }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -507,14 +543,19 @@ private fun ModeCard(selected: Boolean, title: String, desc: String, onClick: ()
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) cs.secondaryContainer else cs.surfaceVariant,
-            contentColor = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+            containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerLowest,
+            contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, if (selected) cs.primary else cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(desc, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null,
+                tint = if (selected) cs.primary else cs.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(desc, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -547,8 +588,8 @@ private fun NotebooksScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     val mode = runCatching { NotebookView.valueOf(settings.notebookView) }.getOrDefault(NotebookView.Mosaic)
     // Qué cuadernos están desplegados en la vista lista (se pierde al cerrar la app).
-    val expanded = remember { mutableStateMapOf<String, Boolean>() }
-    val expandedIds = if (mode == NotebookView.List) expanded.filterValues { it }.keys.toSet() else emptySet()
+    var expanded by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val expandedIds = if (mode == NotebookView.List) expanded.toSet() else emptySet()
     val expandedPages by remember(expandedIds) { vm.expandedSummaries(expandedIds) }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
     Column(Modifier.fillMaxSize()) {
@@ -592,10 +633,11 @@ private fun NotebooksScreen(
                     }
                     list.forEach { nb ->
                         item(key = "notebook-${nb.id}", contentType = "notebook") {
-                            NotebookTreeRow(vm, nb, expanded[nb.id] == true,
-                                onToggle = { expanded[nb.id] = !(expanded[nb.id] == true) }, onEdit = onEdit)
+                            NotebookTreeRow(vm, nb, nb.id in expanded,
+                                onToggle = { expanded = if (nb.id in expanded) expanded - nb.id else expanded + nb.id },
+                                onEdit = onEdit)
                         }
-                        if (expanded[nb.id] == true) {
+                        if (nb.id in expanded) {
                             val pages = expandedPages[nb.id]
                             if (pages != null && pages.isEmpty()) item(key = "empty-${nb.id}") {
                                 Text(stringResource(R.string.notebook_no_sheets), modifier = Modifier.padding(start = 40.dp, bottom = 10.dp))
@@ -820,6 +862,20 @@ private fun NotebookMenu(vm: MainViewModel, nb: Notebook, onEdit: (String) -> Un
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    val chooseDocument = LocalDocumentPicker.current
+    fun export(mode: ExportMode) {
+        open = false
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            val error = if (mode == ExportMode.Share) R.string.wgt_share_failed else R.string.exp_save_failed
+            exportSafely(context, error) {
+                deliverExport(context, checkNotNull(vm.exportNotebookPdf(nb.id)), mode, chooseDocument)
+            }
+            exporting = false
+        }
+    }
     var deleting by remember { mutableStateOf(false) }
     var formatting by remember { mutableStateOf(false) }
     var background by remember { mutableStateOf(false) }
@@ -827,7 +883,10 @@ private fun NotebookMenu(vm: MainViewModel, nb: Notebook, onEdit: (String) -> Un
         nb.bookKey?.let { vm.observeBookBackground(it) } ?: flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }
+        IconButton(enabled = !exporting, onClick = { open = true }) {
+            if (exporting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more))
+        }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.action_edit)) }, onClick = { open = false; onEdit(nb.id) })
             DropdownMenuItem(text = { Text(stringResource(R.string.notebook_page_format)) }, onClick = { open = false; formatting = true })
@@ -837,14 +896,14 @@ private fun NotebookMenu(vm: MainViewModel, nb: Notebook, onEdit: (String) -> Un
                     onClick = { open = false; background = true },
                 )
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.notebook_share_pdf)) }, onClick = {
-                open = false
-                scope.launch { vm.exportNotebookPdf(nb.id)?.let { shareExport(context, it) } }
-            })
-            DropdownMenuItem(text = { Text(stringResource(R.string.notebook_save_pdf)) }, onClick = {
-                open = false
-                scope.launch { vm.exportNotebookPdf(nb.id)?.let { saveExport(context, it) } }
-            })
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.notebook_share_pdf)) }, enabled = nb.pageCount > 0,
+                leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { export(ExportMode.Share) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.notebook_save_pdf)) }, enabled = nb.pageCount > 0,
+                leadingIcon = { Icon(Icons.Filled.FileDownload, null) }, onClick = { export(ExportMode.Save) },
+            )
             DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { open = false; deleting = true })
         }
     }
@@ -904,6 +963,10 @@ private fun NotebookScreen(
             )
         },
     ) { padding ->
+        if (loadedPages == null) {
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            return@Scaffold
+        }
         if (pages.isEmpty()) {
             Box(Modifier.padding(padding)) { EmptyHint(stringResource(R.string.notebook_empty_sheets)) }
             return@Scaffold
@@ -930,7 +993,7 @@ private fun NotebookScreen(
                 contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(pages, key = { it.id }) { p -> PageLargeCard(vm, p, notebooks) }
+                items(pages, key = { it.id }) { p -> PageLargeCard(vm, p, notebooks) { onOpenPage(p.id) } }
             }
         }
     }
@@ -940,27 +1003,44 @@ private fun NotebookScreen(
 private fun PageGridItem(vm: MainViewModel, page: CaptureSummary, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(1.dp)) {
         PageThumbnail(vm, page, Modifier.fillMaxWidth().aspectRatio(0.8f).background(Color.White))
-        Text(
-            page.name,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                page.name,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            PageShareButton(vm, page.id, page.name)
+        }
     }
 }
 
 @Composable
 private fun PageListRow(vm: MainViewModel, page: CaptureSummary, notebooks: List<Notebook>, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(1.dp)) {
-        Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PageThumbnail(vm, page, Modifier.size(64.dp).background(Color.White, RoundedCornerShape(8.dp)))
+    val book = remember(notebooks, page.notebookId) { notebooks.firstOrNull { it.id == page.notebookId } }
+    val cs = MaterialTheme.colorScheme
+    Card(
+        onClick = onClick, modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLowest),
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Row(Modifier.padding(start = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            PageThumbnail(vm, page, Modifier.size(52.dp, 68.dp).clip(RoundedCornerShape(5.dp)).background(Color.White)
+                .border(1.dp, cs.outlineVariant, RoundedCornerShape(5.dp)))
             Spacer(Modifier.size(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(page.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.page_number, page.page), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(page.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (book != null) {
+                        StatusDot(parseColor(book.color), Modifier)
+                        Text(book.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(stringResource(R.string.page_number, page.page), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
                 if (page.paper == null) {
-                    Text(stringResource(R.string.page_no_format), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.page_no_format), style = MaterialTheme.typography.labelSmall, color = cs.error)
                 }
             }
             CaptureActions(vm, page.asMetadataCapture(), notebooks, asRow = false)
@@ -969,10 +1049,10 @@ private fun PageListRow(vm: MainViewModel, page: CaptureSummary, notebooks: List
 }
 
 @Composable
-private fun PageLargeCard(vm: MainViewModel, page: CaptureSummary, notebooks: List<Notebook>) {
+private fun PageLargeCard(vm: MainViewModel, page: CaptureSummary, notebooks: List<Notebook>, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(1.dp)) {
         Column {
-            PageThumbnail(vm, page, Modifier.fillMaxWidth().height(360.dp).background(Color.White))
+            PageThumbnail(vm, page, Modifier.fillMaxWidth().height(360.dp).background(Color.White).clickable(onClick = onClick))
             Text(
                 page.name,
                 style = MaterialTheme.typography.titleSmall,
@@ -991,14 +1071,17 @@ private fun PageLargeCard(vm: MainViewModel, page: CaptureSummary, notebooks: Li
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageViewer(vm: MainViewModel, captureId: String, notebooks: List<Notebook>, onBack: () -> Unit) {
-    val capture by remember(captureId) { vm.captureFlow(captureId) }.collectAsStateWithLifecycle(initialValue = null)
+    var loading by remember(captureId) { mutableStateOf(true) }
+    val capture by produceState<Capture?>(null, captureId) {
+        vm.captureFlow(captureId).collect { value = it; loading = false }
+    }
     val c = capture
     val books by vm.studioBooks.collectAsStateWithLifecycle()
     val studioEnabled by vm.studioEnabled.collectAsStateWithLifecycle()
     var bgOpen by remember { mutableStateOf(false) }
     val bk = c?.let { "${it.section}.${it.owner}.${it.book}" }
     val sheetBg by remember(bk, c?.page, c?.bookInstanceId) {
-        if (bk != null && c != null) vm.observeSheetBackground(bk, c.page, c.bookInstanceId) else flowOf(null)
+        if (bk != null) vm.observeSheetBackground(bk, c.page, c.bookInstanceId) else flowOf(null)
     }.collectAsStateWithLifecycle(initialValue = null)
     val pageScopeBg = sheetBg?.takeIf { it.scope == "page" }
     Scaffold(
@@ -1007,55 +1090,39 @@ private fun PageViewer(vm: MainViewModel, captureId: String, notebooks: List<Not
                 title = { Text(c?.name ?: stringResource(R.string.sheet_fallback_title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) } },
                 actions = {
-                    if (c != null && c.bookInstanceId == null) TextButton(onClick = { bgOpen = true }) { Text(stringResource(R.string.action_background)) }
+                    if (c != null && c.bookInstanceId == null) {
+                        IconButton(onClick = { bgOpen = true }) { Icon(Icons.Filled.Image, stringResource(R.string.action_background)) }
+                    }
                 },
             )
         },
     ) { padding ->
         if (c == null) {
-            Box(Modifier.padding(padding)) { EmptyHint(stringResource(R.string.loading)) }
+            Box(Modifier.padding(padding)) { EmptyHint(stringResource(if (loading) R.string.loading else R.string.page_missing)) }
             return@Scaffold
         }
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (studioEnabled && c.bookInstanceId == null && books.any { it.book.section == c.section && it.book.owner == c.owner && it.book.book == c.book }) {
-                Text(stringResource(R.string.studio_capture_no_destination), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
-            }
-            // Proporción real de la hoja (papel o, sin papel, bbox de los trazos).
-            val aspect = remember(c.id, c.updatedAt) {
-                val m = buildModel(c.strokes, c.paper)
-                if (m.height > 0f) m.width / m.height else 0.75f
-            }
-            BoxWithConstraints(
-                Modifier.weight(1f).fillMaxWidth().padding(16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                // "Contain": la hoja sale tan grande como cabe conservando su proporción.
-                val areaRatio = maxWidth.value / maxHeight.value
-                val sheetMod = if (areaRatio > aspect) {
-                    Modifier.fillMaxHeight().aspectRatio(aspect, matchHeightConstraintsFirst = true)
-                } else {
-                    Modifier.fillMaxWidth().aspectRatio(aspect)
+        BoxWithConstraints(Modifier.padding(padding).fillMaxSize()) {
+            val details = @Composable {
+                CaptureActions(vm, c, notebooks, asRow = true, onAfterDelete = onBack)
+                if (studioEnabled && c.bookInstanceId == null && books.any { it.book.section == c.section && it.book.owner == c.owner && it.book.book == c.book }) {
+                    Text(stringResource(R.string.studio_capture_no_destination), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
                 }
-                Surface(
-                    modifier = sheetMod,
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    PageCanvas(vm, c, Modifier.fillMaxSize().testTag("page-viewer"))
+                if (c.tags.isNotEmpty()) TagChips(c.tags, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                val text = c.transcription?.text
+                if (!text.isNullOrBlank()) {
+                    TranscriptionPanel(vm, c.id, text)
                 }
             }
-            CaptureActions(vm, c, notebooks, asRow = true, onAfterDelete = onBack)
-            if (c.tags.isNotEmpty()) TagChips(c.tags, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-            val text = c.transcription?.text
-            if (!text.isNullOrBlank()) {
-                Column(
-                    Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(stringResource(R.string.transcription_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
-                    Text(text, style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.size(16.dp))
+            if (maxWidth > maxHeight && maxWidth >= 540.dp) {
+                Row(Modifier.fillMaxSize()) {
+                    ZoomablePage(vm, c, Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) { details() }
+                }
+            } else {
+                val maxDetails = maxHeight * 0.4f
+                Column(Modifier.fillMaxSize()) {
+                    ZoomablePage(vm, c, Modifier.weight(1f).fillMaxWidth())
+                    Column(Modifier.heightIn(max = maxDetails).verticalScroll(rememberScrollState())) { details() }
                 }
             }
         }
@@ -1073,6 +1140,41 @@ private fun PageViewer(vm: MainViewModel, captureId: String, notebooks: List<Not
     }
 }
 
+/** Mantiene la hoja entera a escala 1. Doble toque para acercar o volver a encajar. */
+@Composable
+private fun ZoomablePage(vm: MainViewModel, c: Capture, modifier: Modifier) {
+    val aspect = remember(c.id, c.visualFingerprint) {
+        val model = buildModel(if (c.paper == null) c.strokes else emptyList(), c.paper)
+        (model.width / model.height).takeIf { it.isFinite() && it > 0 } ?: 0.75f
+    }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var scale by remember(c.id, size) { mutableFloatStateOf(1f) }
+    var offset by remember(c.id, size) { mutableStateOf(Offset.Zero) }
+    fun zoom(center: Offset, pan: Offset, factor: Float) {
+        val newScale = (scale * factor).coerceIn(1f, 5f)
+        val delta = center - Offset(size.width / 2f, size.height / 2f)
+        val next = delta + (offset - delta) * (newScale / scale) + pan
+        val x = size.width * (newScale - 1f) / 2f
+        val y = size.height * (newScale - 1f) / 2f
+        offset = Offset(next.x.coerceIn(-x, x), next.y.coerceIn(-y, y))
+        scale = newScale
+    }
+    Box(modifier.clipToBounds().padding(12.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier.aspectRatio(aspect).onSizeChanged { size = it }
+                .pointerInput(c.id, size) {
+                    detectTapGestures(onDoubleTap = { zoom(it, Offset.Zero, if (scale > 1f) 1f / scale else 2.5f) })
+                }
+                .pointerInput(c.id, size) { detectTransformGestures { center, pan, factor, _ -> zoom(center, pan, factor) } }
+                .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y },
+            shape = RoundedCornerShape(6.dp), color = Color.White, shadowElevation = 3.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            PageCanvas(vm, c, Modifier.fillMaxSize().testTag("page-viewer"))
+        }
+    }
+}
+
 // --- Bandeja -----------------------------------------------------------------
 
 @Composable
@@ -1080,47 +1182,89 @@ private fun InboxScreen(vm: MainViewModel, notebooks: List<Notebook>, onOpenPage
     val warnings by vm.offlineImportWarnings.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    val debouncedQuery by produceState("", query) { delay(200); value = query.trim() }
-    val searching = debouncedQuery.isNotEmpty()
+    val focus = LocalFocusManager.current
+    val debouncedQuery by produceState(query.trim(), query) {
+        if (query.isNotBlank()) delay(200)
+        value = query.trim()
+    }
+    val searching = query.isNotBlank()
     val source = remember(debouncedQuery, settings.recentShowCount, settings.recentClearedAt) {
-        if (searching) vm.searchCaptureSummaries(debouncedQuery)
+        if (debouncedQuery.isNotEmpty()) vm.searchCaptureSummaries(debouncedQuery)
         else vm.recentSummaries(settings.recentShowCount, settings.recentClearedAt)
     }
-    val loaded by source.collectAsStateWithLifecycle(initialValue = null)
+    val loaded by key(source) { source.collectAsStateWithLifecycle(initialValue = null) }
     val shown = loaded.orEmpty()
     ReportDrawnWhen { loaded != null }
-
+    val cleared = settings.recentClearedAt.isNotBlank()
+    val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.inbox_recent_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (!searching) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text(stringResource(R.string.inbox_search_label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Filled.Search, stringResource(R.string.inbox_search_label)) },
+            trailingIcon = if (query.isNotEmpty()) ({
+                IconButton(onClick = { query = ""; focus.clearFocus() }) {
+                    Icon(Icons.Filled.Close, stringResource(R.string.search_clear))
+                }
+            }) else null,
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        if (!searching) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 listOf(5, 10, 20).forEach { n ->
                     FilterChip(
                         selected = settings.recentShowCount == n,
                         onClick = { vm.setRecentShowCount(n) },
                         label = { Text("$n") },
-                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
-                TextButton(onClick = { vm.clearRecent() }) { Text(stringResource(R.string.action_clear)) }
+                Spacer(Modifier.weight(1f))
+                if (cleared) {
+                    IconButton(onClick = vm::restoreRecent) {
+                        Icon(Icons.Filled.Restore, stringResource(R.string.inbox_restore), tint = cs.primary)
+                    }
+                }
+                if (shown.isNotEmpty()) {
+                    if (LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 355 || cleared) {
+                        IconButton(onClick = vm::clearRecent) {
+                            Icon(Icons.Filled.ClearAll, stringResource(R.string.action_clear), tint = cs.primary)
+                        }
+                    } else {
+                        TextButton(onClick = vm::clearRecent) { Text(stringResource(R.string.action_clear)) }
+                    }
+                }
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(R.string.inbox_search_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-        if (shown.isEmpty() && warnings.isEmpty()) {
-            EmptyHint(if (!searching && settings.recentClearedAt.isEmpty()) stringResource(R.string.inbox_empty) else stringResource(R.string.inbox_no_results))
+        if (loaded == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (shown.isEmpty() && warnings.isEmpty()) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(if (searching) Icons.Filled.Search else Icons.Filled.Inbox, null, Modifier.size(44.dp), tint = cs.primary)
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(when {
+                    searching -> R.string.inbox_no_results
+                    cleared -> R.string.inbox_hidden
+                    else -> R.string.inbox_empty
+                }), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                if (searching) TextButton(onClick = { query = ""; focus.clearFocus() }) { Text(stringResource(R.string.search_clear)) }
+                else if (cleared) TextButton(onClick = vm::restoreRecent) { Text(stringResource(R.string.inbox_restore)) }
+                else Text(stringResource(R.string.inbox_start), color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize().testTag("inbox-list"),
             ) {
                 items(warnings, key = { "offline-warning-${it.id}" }) { warning ->
@@ -1211,9 +1355,11 @@ private fun CaptureActions(
     asRow: Boolean,
     onAfterDelete: (() -> Unit)? = null,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val online by vm.online.collectAsStateWithLifecycle()
+    val ocrAvailable by vm.ocrAvailable.collectAsStateWithLifecycle()
+    val transcribing by vm.transcribing.collectAsStateWithLifecycle()
+    val running = c.id in transcribing
+    var replaceText by rememberSaveable(c.id) { mutableStateOf(false) }
+    fun requestOcr() { vm.transcribe(c.id) { replaceText = true } }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
@@ -1228,110 +1374,51 @@ private fun CaptureActions(
     val closedInstances by vm.closedStudioInstances.collectAsStateWithLifecycle()
     val reopenLocked = c.sealed && (superseded.contains(c.writingPageKey) || c.bookInstanceId in closedInstances)
 
-    fun doExport(fmt: ExportFormat, modeSel: ExportMode) {
-        scope.launch {
-            vm.exportPage(c.id, fmt)?.let { if (modeSel == ExportMode.Share) shareExport(context, it) else saveExport(context, it) }
-        }
-    }
-
-    if (asRow) {
-        // Chips con icono + etiqueta (claras), que envuelven a varias filas.
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val iconMod = Modifier.size(18.dp)
-            AssistChip(
-                onClick = { vm.transcribe(c.id) },
-                enabled = online,
-                label = { Text(stringResource(R.string.action_transcribe)) },
-                leadingIcon = { Icon(Icons.Filled.DocumentScanner, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { exporting = ExportMode.Share },
-                label = { Text(stringResource(R.string.action_share)) },
-                leadingIcon = { Icon(Icons.Filled.Share, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { exporting = ExportMode.Save },
-                label = { Text(stringResource(R.string.action_download)) },
-                leadingIcon = { Icon(Icons.Filled.FileDownload, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { tagging = true },
-                label = { Text(stringResource(R.string.action_tags)) },
-                leadingIcon = { Icon(Icons.Filled.Label, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { renaming = true },
-                label = { Text(stringResource(R.string.action_rename)) },
-                leadingIcon = { Icon(Icons.Filled.Edit, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { formatting = true },
-                label = { Text(stringResource(R.string.action_format)) },
-                leadingIcon = { Icon(Icons.Filled.AspectRatio, null, iconMod) },
-            )
-            AssistChip(
-                onClick = { moving = true },
-                label = { Text(stringResource(R.string.action_move)) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null, iconMod) },
-            )
-            if (c.overlap != null) {
-                AssistChip(
-                    onClick = { resolvingOverlap = true },
-                    label = { Text(stringResource(R.string.action_overlap)) },
-                    leadingIcon = { Icon(Icons.Filled.Warning, null, iconMod, tint = Color(0xFFEA580C)) },
-                )
+    Row(
+        modifier = if (asRow) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp) else Modifier,
+        horizontalArrangement = if (asRow) Arrangement.SpaceBetween else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (asRow) {
+            // Reservar los tres botones de 48 dp incluso con fuente grande y en horizontal.
+            BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+                PageShareButton(vm, c.id, c.name, prominent = maxWidth >= 148.dp * LocalDensity.current.fontScale)
             }
-            AssistChip(
-                onClick = { if (c.sealed) vm.finalizeCapture(c) else finalizing = true },
-                enabled = !reopenLocked,
-                label = {
-                    Text(
-                        if (reopenLocked) stringResource(R.string.action_finished_locked)
-                        else if (c.sealed) stringResource(R.string.action_reopen)
-                        else stringResource(R.string.action_finish),
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Flag,
-                        null,
-                        iconMod,
-                        tint = if (c.sealed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                    )
-                },
-            )
-            AssistChip(
-                onClick = { deleting = true },
-                label = { Text(stringResource(R.string.action_delete)) },
-                leadingIcon = { Icon(Icons.Filled.Delete, null, iconMod) },
-            )
+            IconButton(onClick = { exporting = ExportMode.Save }) {
+                Icon(Icons.Filled.FileDownload, stringResource(R.string.action_download))
+            }
+            IconButton(onClick = ::requestOcr, enabled = ocrAvailable && !running) {
+                if (running) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Filled.DocumentScanner, stringResource(if (ocrAvailable) R.string.action_transcribe else R.string.ocr_unavailable))
+            }
+        } else {
+            PageShareButton(vm, c.id, c.name)
         }
-    } else {
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.action_more)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_share)) }, onClick = { menu = false; exporting = ExportMode.Share })
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_download)) }, onClick = { menu = false; exporting = ExportMode.Save })
+                if (!asRow) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_download)) }, leadingIcon = { Icon(Icons.Filled.FileDownload, null) },
+                        onClick = { menu = false; exporting = ExportMode.Save },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (ocrAvailable) R.string.action_transcribe_ocr else R.string.ocr_unavailable)) },
+                        leadingIcon = { Icon(Icons.Filled.DocumentScanner, null) },
+                        enabled = ocrAvailable && !running, onClick = { menu = false; requestOcr() },
+                    )
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; renaming = true })
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_tags)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, null) }, onClick = { menu = false; tagging = true })
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_sheet_format)) }, leadingIcon = { Icon(Icons.Filled.AspectRatio, null) }, onClick = { menu = false; formatting = true })
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_move_to_notebook)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) }, onClick = { menu = false; moving = true })
                 DropdownMenuItem(
-                    text = { Text(if (online) stringResource(R.string.action_transcribe_ocr) else stringResource(R.string.action_transcribe_offline)) },
-                    enabled = online,
-                    onClick = { menu = false; vm.transcribe(c.id) },
-                )
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_tags)) }, onClick = { menu = false; tagging = true })
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menu = false; renaming = true })
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_sheet_format)) }, onClick = { menu = false; formatting = true })
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_move_to_notebook)) }, onClick = { menu = false; moving = true })
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            if (reopenLocked) stringResource(R.string.action_finished_locked)
-                            else if (c.sealed) stringResource(R.string.action_reopen_sheet)
-                            else stringResource(R.string.action_finish_page),
-                        )
-                    },
+                    text = { Text(stringResource(when {
+                        reopenLocked -> R.string.action_finished_locked
+                        c.sealed -> R.string.action_reopen_sheet
+                        else -> R.string.action_finish_page
+                    })) },
+                    leadingIcon = { Icon(Icons.Filled.Flag, null) },
                     enabled = !reopenLocked,
                     onClick = { menu = false; if (c.sealed) vm.finalizeCapture(c) else finalizing = true },
                 )
@@ -1339,10 +1426,15 @@ private fun CaptureActions(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_overlap_strokes)) },
                         onClick = { menu = false; resolvingOverlap = true },
-                        leadingIcon = { Icon(Icons.Filled.Warning, null, tint = Color(0xFFEA580C)) },
+                        leadingIcon = { Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error) },
                     )
                 }
-                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; deleting = true })
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { menu = false; deleting = true },
+                )
             }
         }
     }
@@ -1352,8 +1444,15 @@ private fun CaptureActions(
             onConfirm = { vm.renameCapture(c.id, it); renaming = false }, onDismiss = { renaming = false })
     }
     if (moving) {
-        MoveDialog(notebooks.filter { !it.unclassified || it.id != c.notebookId },
+        MoveDialog(notebooks.filter { it.id != c.notebookId },
             onPick = { vm.moveCapture(c.id, it, 0); moving = false }, onDismiss = { moving = false })
+    }
+    if (replaceText) {
+        ConfirmDialog(
+            stringResource(R.string.action_transcribe_ocr), stringResource(R.string.ocr_confirm_replace),
+            confirmText = stringResource(R.string.action_transcribe), destructive = false,
+            onConfirm = { replaceText = false; vm.transcribe(c.id) }, onDismiss = { replaceText = false },
+        )
     }
     if (tagging) {
         TagsDialog(stringResource(R.string.sheet_tags_title), c.tags,
@@ -1386,7 +1485,7 @@ private fun CaptureActions(
     }
     val mode = exporting
     if (mode != null) {
-        FormatPickerDialog(onPick = { fmt -> exporting = null; doExport(fmt, mode) }, onDismiss = { exporting = null })
+        PageExportSheet(vm, c.id, c.name, mode) { exporting = null }
     }
 }
 
@@ -1399,25 +1498,14 @@ private val SHUTDOWN_OPTIONS = listOf(5, 10, 20, 30, 60)
 private fun PenTabContent(vm: MainViewModel) {
     val state by vm.penState.collectAsStateWithLifecycle()
     val logs by vm.penLogs.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var penTab by rememberSaveable { mutableIntStateOf(0) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showPin by rememberSaveable { mutableStateOf(false) }
     // Cuando el boli queda bloqueado, abre automáticamente el diálogo de PIN.
     LaunchedEffect(state.status) { if (state.status == PenStatus.LOCKED) showPin = true }
-    val perms = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-        } else {
-            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-    }
-    val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { result -> if (result.values.all { it }) vm.connectPen() }
-    val connect = {
-        val granted = perms.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        if (granted) vm.connectPen() else launcher.launch(perms)
+    val connect = rememberPenPermissionRequest {
+        vm.connectPen()
+        if (vm.settings.value.backgroundEnabled || vm.settings.value.controlNotification) vm.ensurePenService()
     }
     val busy = state.status == PenStatus.SCANNING || state.status == PenStatus.CONNECTING
 
@@ -2080,6 +2168,13 @@ private fun SettingsScreen(vm: MainViewModel) {
     var linking by rememberSaveable { mutableStateOf(false) }
     var linkMsg by rememberSaveable { mutableStateOf<String?>(null) }
 
+    fun setBackground(enabled: Boolean) {
+        background = enabled
+        vm.saveSettings(settings.copy(backgroundEnabled = enabled))
+    }
+    val startBackground = rememberPenPermissionRequest { setBackground(true) }
+    val enableControl = rememberPenPermissionRequest(notifications = true) { controlNotif = true }
+
     fun persist() {
         val isLocal = settings.appMode == AppMode.LOCAL
         // copy() sobre los ajustes actuales: preserva todo lo no editado aquí (knownPens, estilos,
@@ -2250,11 +2345,12 @@ private fun SettingsScreen(vm: MainViewModel) {
                 1 -> {
                     Text(stringResource(R.string.settings_bluetooth_sync_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     PenToggleRow(stringResource(R.string.settings_background_title), stringResource(R.string.settings_background_desc), background) {
-                        background = it
-                        vm.saveSettings(settings.copy(backgroundEnabled = it))
+                        if (it) startBackground() else setBackground(false)
                     }
                     PenToggleRow(stringResource(R.string.settings_import_on_connect_title), stringResource(R.string.settings_import_on_connect_desc), importOnConnect) { importOnConnect = it }
-                    PenToggleRow(stringResource(R.string.settings_control_notif_title), stringResource(R.string.settings_control_notif_desc), controlNotif) { controlNotif = it }
+                    PenToggleRow(stringResource(R.string.settings_control_notif_title), stringResource(R.string.settings_control_notif_desc), controlNotif) {
+                        if (it) enableControl() else controlNotif = false
+                    }
 
                     HorizontalDivider()
                     Text(stringResource(R.string.settings_offline_dump), style = MaterialTheme.typography.bodyMedium)
@@ -2626,11 +2722,17 @@ private fun ConnectorCapabilityCard(settings: AppSettings, online: Boolean, onSa
         OutlinedTextField(wdPass, { wdPass = it }, label = { Text(stringResource(R.string.cap_field_password)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = fieldMod)
         OutlinedTextField(wdBase, { wdBase = it }, label = { Text(stringResource(R.string.cap_field_basepath)) }, singleLine = true, modifier = fieldMod)
         Text(stringResource(R.string.cap_section_ftp), style = MaterialTheme.typography.bodyMedium)
-        OutlinedTextField(ftpUrl, { ftpUrl = it }, label = { Text(stringResource(R.string.cap_field_ftp_url)) }, singleLine = true, modifier = fieldMod)
+        val invalidFtp = ftpUrl.isNotBlank() && !FtpLocalConfig(url = ftpUrl).isUsable
+        OutlinedTextField(
+            ftpUrl, { ftpUrl = it }, label = { Text(stringResource(R.string.cap_field_ftp_url)) },
+            isError = invalidFtp,
+            supportingText = if (invalidFtp) { { Text(stringResource(R.string.vm_invalid_url)) } } else null,
+            singleLine = true, modifier = fieldMod,
+        )
         OutlinedTextField(ftpUser, { ftpUser = it }, label = { Text(stringResource(R.string.cap_field_user)) }, singleLine = true, modifier = fieldMod)
         OutlinedTextField(ftpPass, { ftpPass = it }, label = { Text(stringResource(R.string.cap_field_password)) }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = fieldMod)
         OutlinedTextField(ftpBase, { ftpBase = it }, label = { Text(stringResource(R.string.cap_field_basepath)) }, singleLine = true, modifier = fieldMod)
-        Button(onClick = {
+        Button(enabled = !invalidFtp, onClick = {
             onSave(settings.copy(
                 webdavLocal = WebdavLocalConfig(wdUrl.trim(), wdUser, wdPass, wdBase.trim()),
                 ftpLocal = FtpLocalConfig(ftpUrl.trim(), ftpUser, ftpPass, ftpBase.trim()),
@@ -2753,26 +2855,11 @@ private fun TagsDialog(title: String, initial: List<String>, onConfirm: (List<St
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TagChips(tags: List<String>, modifier: Modifier = Modifier) {
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (t in tags) AssistChip(onClick = {}, label = { Text(t) })
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in tags) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Text(t, Modifier.padding(horizontal = 10.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+        }
     }
-}
-
-@Composable
-private fun FormatPickerDialog(onPick: (ExportFormat) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_format)) },
-        text = {
-            Column {
-                for (f in ExportFormat.entries) {
-                    TextButton(onClick = { onPick(f) }, modifier = Modifier.fillMaxWidth()) { Text(f.name) }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
 }
 
 /** Selector del formato/proporciones de página (presets A4, A5, Moleskine…). */

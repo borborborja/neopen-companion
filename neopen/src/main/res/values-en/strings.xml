@@ -26,21 +26,35 @@
     <string name="action_import">Import</string>
     <string name="action_export">Export</string>
     <string name="action_restore">Restore</string>
+    <string name="ocr_confirm_replace">This page already has a transcription. Transcribing it again will replace the text and any corrections.</string>
+    <string name="pen_permissions_needed">Allow access in Settings → Apps → neopen.</string>
+    <string name="ocr_edit">Edit transcription</string>
+    <string name="ocr_save_sync">Changes will be saved on this device and synced with your server.</string>
+    <string name="ocr_save_local">Changes will be saved on this device.</string>
+    <string name="ocr_stale">The transcription has changed. Copy your draft and reopen the page to review the changes.</string>
+    <string name="ocr_save_failed">Could not save. Please try again.</string>
+    <string name="ocr_discard">Discard unsaved changes?</string>
+    <string name="ocr_unavailable">Set up transcription in Settings or check your connection.</string>
+    <string name="share_named">Share %1$s</string>
+    <string name="export_pdf_hint">Print-ready document</string>
+    <string name="export_png_hint">Image on a white background</string>
+    <string name="export_svg_hint">Editable vector strokes</string>
+    <string name="export_text_hint">Plain text without an attachment</string>
+    <string name="page_missing">This page is no longer available.</string>
+    <string name="search_clear">Clear search</string>
+    <string name="inbox_restore">Show recent pages again</string>
+    <string name="inbox_hidden">Your pages are still in their notebooks.</string>
+    <string name="inbox_start">Connect your pen in the Pen tab and start writing to see your first page here.</string>
     <string name="action_share">Share</string>
     <string name="action_download">Download</string>
     <string name="action_transcribe">Transcribe</string>
     <string name="action_transcribe_ocr">Transcribe (OCR)</string>
-    <string name="action_transcribe_offline">Transcribe (offline)</string>
     <string name="action_tags">Tags</string>
     <string name="action_rename">Rename</string>
-    <string name="action_format">Format</string>
-    <string name="action_move">Move</string>
     <string name="action_move_to_notebook">Move to notebook</string>
-    <string name="action_overlap">Overlapping</string>
     <string name="action_overlap_strokes">Overlapping strokes…</string>
     <string name="action_finish">Finish</string>
     <string name="action_finish_page">Finish page</string>
-    <string name="action_reopen">Reopen</string>
     <string name="action_reopen_sheet">Reopen sheet</string>
     <string name="action_finished_locked">Finished</string>
     <string name="finish_warn_title">Finish the sheet?</string>
@@ -118,7 +132,7 @@
     <string name="pen_connect">Connect pen</string>
     <string name="pen_tab_config">Settings</string>
     <string name="pen_tab_memory">Memory</string>
-    <string name="pen_disconnected_hint">Needs a Neo smartpen powered on and Bluetooth permissions. Write on Ncode paper: pages appear in the Inbox and are uploaded to the server.</string>
+    <string name="pen_disconnected_hint">Turn on the Neo smartpen, allow Bluetooth access and write on Ncode paper.</string>
     <string name="pen_view_log">View connection log (%1$d)</string>
     <string name="pen_auto_power_on_title">Auto power-on</string>
     <string name="pen_auto_power_on_desc">Powers on when you start writing</string>
@@ -215,7 +229,6 @@
     <string name="settings_last_error">Last error: %1$s</string>
     <string name="settings_backup_title">Backup</string>
     <string name="settings_backup_desc">Export or restore all server content (notebooks and sheets) as a JSON file.</string>
-    <string name="settings_logout">Log out</string>
     <string name="paper_picker_title">Page format</string>
     <string name="paper_picker_desc">Pick the sheet\'s real size so the drawing proportions are correct.</string>
     <string name="overlap_dialog_title">Overlapping strokes · %1$s</string>
@@ -236,7 +249,6 @@
     <string name="vm_migration_failed">Could not migrate the data: %1$s</string>
     <string name="vm_set_notebook_paper_failed">Could not set the notebook format (offline?)</string>
     <string name="vm_save_sobp_failed">Could not save the SOBP (offline?)</string>
-    <string name="vm_ocr_needs_connection">OCR needs a connection</string>
     <string name="vm_ocr_failed">OCR failed</string>
     <string name="vm_upload_background_failed">Could not upload the background (offline?)</string>
     <string name="vm_save_background_failed">Could not save the background (offline?)</string>
@@ -258,14 +270,11 @@
     <!-- == Exportar (exp_*) == -->
     <string name="exp_share">Share</string>
     <string name="exp_save_failed">Could not save</string>
+    <string name="exp_saved_file">File saved</string>
     <string name="exp_saved_to_downloads">Saved to Downloads</string>
 
     <!-- == Widgets / servicio (wgt_*, pensvc_*, appsvc_*) == -->
     <string name="wgt_sync_pen">Pen</string>
-    <string name="wgt_sync_server">Server</string>
-    <string name="wgt_sync_tap_now">Tap to sync now</string>
-    <string name="wgt_sync_server_compact">Server: %1$s</string>
-    <string name="wgt_sync_tap_compact">Tap to sync</string>
     <string name="wgt_sync_never">never</string>
     <string name="wgt_notebooks_title">Notebooks</string>
     <string name="wgt_notebooks_empty">No notebooks yet.</string>
@@ -292,7 +301,6 @@
     <!-- Capabilities (AI, correction, connectors) -->
     <string name="settings_tab_capabilities">Capabilities</string>
     <string name="settings_cap_title">Capabilities</string>
-    <string name="settings_cap_intro">Choose who runs each feature: off, on the phone (with your local credentials) or on the server. In Server mode, if the server fails and you have local credentials, the phone does it and then syncs.</string>
     <string name="cap_ocr">Transcription (OCR)</string>
     <string name="cap_ocr_help">Turns handwriting into text with title, tags, to-dos and dates.</string>
     <string name="cap_lt">Correction (LanguageTool)</string>
@@ -307,14 +315,11 @@
     <string name="cap_note_server_failover">The server does it; if it fails and local credentials exist, the phone does it and syncs.</string>
     <string name="cap_note_no_server">No server available (local mode or offline).</string>
     <string name="cap_note_no_phone">No local credentials: add them below.</string>
-    <string name="settings_cap_creds_title">Local credentials (phone)</string>
-    <string name="settings_cap_creds_desc">Stored encrypted on the device. Passwords are hidden after saving.</string>
     <string name="cap_section_webdav">WebDAV (Nextcloud/Obsidian)</string>
     <string name="cap_section_ftp">FTP / SFTP</string>
     <string name="cap_field_ocr_url">Base URL (OpenAI-compatible)</string>
     <string name="cap_field_ocr_model">Model</string>
     <string name="cap_field_ocr_key">API key</string>
-    <string name="cap_field_ocr_instr">Instructions (optional)</string>
     <string name="cap_field_lt_url">LanguageTool base URL</string>
     <string name="cap_field_lt_user">Username (optional)</string>
     <string name="cap_field_lt_key">API key (optional)</string>
@@ -323,7 +328,6 @@
     <string name="cap_field_user">Username</string>
     <string name="cap_field_password">Password</string>
     <string name="cap_field_basepath">Base folder</string>
-    <string name="cap_save_creds">Save credentials</string>
     <string name="settings_cap_local_intro">Here you configure the LOCAL version (on the phone). The server has its own separate configuration. Per feature, choose who runs it: off, on the phone (with your credentials) or on the server.</string>
     <string name="cap_status_off">Off</string>
     <string name="cap_status_phone">Phone</string>
@@ -432,4 +436,34 @@
     <string name="studio_capacity_help">Multiple books can share a code on different pens. Archiving keeps the code occupied.</string>
     <string name="studio_server_suspended">Some pending operations need a feature the server has not enabled. Your data is preserved and other notes continue syncing.</string>
     <string name="studio_blank_sheet">Blank sheet</string>
+
+    <string name="settings_tab_general">General</string>
+    <string name="settings_tab_connection">Connection</string>
+    <string name="settings_tab_other">Other</string>
+    <string name="settings_tab_server">Server</string>
+
+    <string name="settings_app_mode_full_desc">Full mode keeps your notebooks and captures on this phone and syncs them with the server.</string>
+    <string name="settings_app_mode_bridge_desc">Bridge mode sends writing from the pen to the server without storing notebooks on the phone.</string>
+    <string name="settings_app_mode_local_note">You’re in local mode without a server. To switch modes, link a server in the Server tab.</string>
+    <string name="settings_offline_dump_desc">Choose whether to send writing saved offline in the pen to the server manually or at regular intervals.</string>
+    <string name="settings_server_sync_title">Server sync</string>
+    <string name="settings_last_server_sync">Last sync: %1$s</string>
+    <string name="settings_last_sync_never">never</string>
+    <string name="settings_server_actions_note">Set up transcription, AI and connectors (WebDAV, FTP, email…) in the server’s web interface.</string>
+    <string name="settings_delete_title">Erase data</string>
+    <string name="settings_delete_desc">Remove notebooks, captures and settings stored on this phone.</string>
+    <string name="settings_delete_button">Erase data from this phone</string>
+    <string name="settings_delete_dialog_body">This will erase the notebooks, captures and settings on THIS phone and take you back to setup.\n\nData on the server and in the pen’s memory will be kept. The pen will stay connected.</string>
+
+    <string name="settings_control_notif_title">Control notification</string>
+    <string name="settings_control_notif_desc">Show a persistent notification to change ink color, stroke width, pen and background connection without opening the app.</string>
+    <string name="ctrlnotif_title">neopen · %1$s</string>
+    <string name="ctrlnotif_text">Color: %1$s · Width: %2$s</string>
+    <string name="ctrlnotif_bg_on">Background connection on</string>
+    <string name="ctrlnotif_bg_off">Background connection off</string>
+    <string name="ctrlnotif_action_color">🎨 %1$s</string>
+    <string name="ctrlnotif_action_width">✏ %1$s</string>
+    <string name="ctrlnotif_action_pen">🖊 %1$s</string>
+    <string name="ctrlnotif_action_bg_on">🔗 Background on</string>
+    <string name="ctrlnotif_action_bg_off">🔗 Background off</string>
 </resources>

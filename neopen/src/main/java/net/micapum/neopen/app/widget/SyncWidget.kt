@@ -1,6 +1,7 @@
 package net.micapum.neopen.app.widget
 
 import android.content.Context
+import android.widget.Toast
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,23 +35,21 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import net.micapum.neopen.app.R
 import net.micapum.neopen.app.graph
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.app.sync.PenService
+import net.micapum.neopen.core.data.AppMode
 import net.micapum.neopen.core.data.AppSettings
 import net.micapum.neopen.core.data.SyncStatus
 import net.micapum.neopen.core.data.SyncStatusStore
 import net.micapum.neopen.core.pen.PenState
 import net.micapum.neopen.core.pen.PenStatus
-
-private val Bg = ColorProvider(R.color.widget_bg)
-private val OnBg = ColorProvider(R.color.widget_on)
-private val Muted = ColorProvider(R.color.widget_muted)
-private val Accent = ColorProvider(R.color.widget_accent)
 
 private val SMALL = DpSize(140.dp, 60.dp)
 private val MEDIUM = DpSize(180.dp, 120.dp)
@@ -82,6 +81,10 @@ class SyncWidgetReceiver : GlanceAppWidgetReceiver() {
 /** Acción al pulsar: encola la sincronización forzada (offline import + push/pull). */
 class ForceSyncAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        if (!context.hasPenAccess()) {
+            showPenAccessHint(context)
+            if (context.applicationContext.graph.currentSettings.appMode == AppMode.LOCAL) return
+        }
         WorkManager.getInstance(context).enqueueUniqueWork(
             ForceSyncWorker.NAME,
             ExistingWorkPolicy.KEEP,
@@ -138,12 +141,20 @@ private fun WidgetUi(context: Context, status: SyncStatus, pen: PenState, settin
     }
 }
 
+private suspend fun showPenAccessHint(context: Context) = withContext(Dispatchers.Main) {
+    Toast.makeText(context.applicationContext, R.string.pen_permissions_needed, Toast.LENGTH_LONG).show()
+}
+
 class TogglePermanentConnectionAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val appCtx = context.applicationContext
         val g = appCtx.graph
         val cur = g.currentSettings
         val on = !cur.backgroundEnabled
+        if (on && !appCtx.hasPenAccess()) {
+            showPenAccessHint(appCtx)
+            return
+        }
         val next = cur.copy(backgroundEnabled = on)
         g.settings.update(next)
         g.pen.autoReconnect = on

@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="app_name">neopen</string>
     <string name="sync_widget_desc">Muestra el estado del boli, su batería y permite sincronizar o mantener la conexión.</string>
     <string name="notebooks_widget_desc">Muestra tus cuadernos y abre la app en la pestaña Cuadernos.</string>
@@ -25,21 +25,35 @@
     <string name="action_import">Importar</string>
     <string name="action_export">Exportar</string>
     <string name="action_restore">Restaurar</string>
+    <string name="ocr_confirm_replace">Esta hoja ya tiene una transcripción. Si vuelves a transcribirla, se sustituirán el texto y sus correcciones.</string>
+    <string name="pen_permissions_needed">Activa los permisos en Ajustes → Aplicaciones → neopen.</string>
+    <string name="ocr_edit">Editar transcripción</string>
+    <string name="ocr_save_sync">La corrección se guardará en el móvil y se sincronizará con tu servidor.</string>
+    <string name="ocr_save_local">La corrección se guardará en este móvil.</string>
+    <string name="ocr_stale">La transcripción ha cambiado. Copia tu borrador y vuelve a abrir la hoja para revisar los cambios.</string>
+    <string name="ocr_save_failed">No se pudo guardar. Vuelve a intentarlo.</string>
+    <string name="ocr_discard">¿Descartar los cambios sin guardar?</string>
+    <string name="ocr_unavailable">Configura la transcripción en Ajustes o comprueba la conexión.</string>
+    <string name="share_named">Compartir %1$s</string>
+    <string name="export_pdf_hint">Documento para imprimir</string>
+    <string name="export_png_hint">Imagen con fondo blanco</string>
+    <string name="export_svg_hint">Trazos vectoriales editables</string>
+    <string name="export_text_hint">Solo texto, sin archivo adjunto</string>
+    <string name="page_missing">Esta hoja ya no está disponible.</string>
+    <string name="search_clear">Borrar búsqueda</string>
+    <string name="inbox_restore">Volver a mostrar las hojas</string>
+    <string name="inbox_hidden">Las hojas siguen en sus cuadernos.</string>
+    <string name="inbox_start">Conecta el bolígrafo en la pestaña Boli y escribe para ver aquí la primera hoja.</string>
     <string name="action_share">Compartir</string>
     <string name="action_download">Descargar</string>
     <string name="action_transcribe">Transcribir</string>
     <string name="action_transcribe_ocr">Transcribir (OCR)</string>
-    <string name="action_transcribe_offline">Transcribir (sin conexión)</string>
     <string name="action_tags">Etiquetas</string>
     <string name="action_rename">Renombrar</string>
-    <string name="action_format">Formato</string>
-    <string name="action_move">Mover</string>
     <string name="action_move_to_notebook">Mover a cuaderno</string>
-    <string name="action_overlap">Superpuestos</string>
     <string name="action_overlap_strokes">Trazos superpuestos…</string>
     <string name="action_finish">Finalizar</string>
     <string name="action_finish_page">Finalizar página</string>
-    <string name="action_reopen">Reabrir</string>
     <string name="action_reopen_sheet">Reabrir hoja</string>
     <string name="action_finished_locked">Finalizada</string>
     <string name="finish_warn_title">¿Finalizar la hoja?</string>
@@ -117,7 +131,7 @@
     <string name="pen_connect">Conectar boli</string>
     <string name="pen_tab_config">Configuración</string>
     <string name="pen_tab_memory">Memoria</string>
-    <string name="pen_disconnected_hint">Necesita un Neo smartpen encendido y permisos de Bluetooth. Escribe en papel Ncode: las páginas aparecen en la Bandeja y se suben al servidor.</string>
+    <string name="pen_disconnected_hint">Enciende el Neo smartpen, permite el acceso por Bluetooth y escribe en papel Ncode.</string>
     <string name="pen_view_log">Ver registro de conexión (%1$d)</string>
     <string name="pen_auto_power_on_title">Encendido automático</string>
     <string name="pen_auto_power_on_desc">Se enciende al empezar a escribir</string>
@@ -127,9 +141,9 @@
     <string name="pen_offline_desc">Almacena la escritura sin la app abierta</string>
     <string name="pen_auto_shutdown">Apagado automático</string>
     <!-- El proyecto mantiene como idiomas vivos es/en/ca; el resto usa el fallback español. -->
-    <string name="pen_setting_rejected" tools:ignore="MissingTranslation">El boli rechazó el cambio de «%1$s». Se conserva el último valor confirmado.</string>
-    <string name="pen_setting_timeout" tools:ignore="MissingTranslation">El boli no confirmó el cambio de «%1$s». Se conserva el último valor confirmado.</string>
-    <string name="pen_setting_protocol_error" tools:ignore="MissingTranslation">El boli devolvió una respuesta inesperada al cambiar «%1$s». Se conserva el último valor confirmado.</string>
+    <string name="pen_setting_rejected">El boli rechazó el cambio de «%1$s». Se conserva el último valor confirmado.</string>
+    <string name="pen_setting_timeout">El boli no confirmó el cambio de «%1$s». Se conserva el último valor confirmado.</string>
+    <string name="pen_setting_protocol_error">El boli devolvió una respuesta inesperada al cambiar «%1$s». Se conserva el último valor confirmado.</string>
     <string name="pen_minutes">%1$d min</string>
     <string name="pen_mac">MAC: %1$s</string>
     <string name="pen_firmware">Firmware: %1$s</string>
@@ -216,7 +230,6 @@
     <string name="settings_last_error">Último error: %1$s</string>
     <string name="settings_backup_title">Copia de seguridad</string>
     <string name="settings_backup_desc">Exporta o restaura todo el contenido del servidor (cuadernos y hojas) como un fichero JSON.</string>
-    <string name="settings_logout">Cerrar sesión</string>
     <string name="paper_picker_title">Formato de página</string>
     <string name="paper_picker_desc">Elige el tamaño real de la hoja para que las proporciones del dibujo sean correctas.</string>
     <string name="overlap_dialog_title">Trazos superpuestos · %1$s</string>
@@ -238,7 +251,6 @@
     <string name="vm_migration_failed">No se pudieron migrar los datos: %1$s</string>
     <string name="vm_set_notebook_paper_failed">No se pudo fijar el formato del cuaderno (¿sin conexión?)</string>
     <string name="vm_save_sobp_failed">No se pudo guardar el SOBP (¿sin conexión?)</string>
-    <string name="vm_ocr_needs_connection">El OCR necesita conexión</string>
     <string name="vm_ocr_failed">El OCR falló</string>
     <string name="vm_ocr_off">La transcripción está desactivada</string>
     <string name="vm_upload_background_failed">No se pudo subir el fondo (¿sin conexión?)</string>
@@ -261,14 +273,11 @@
     <!-- == Exportar (exp_*) == -->
     <string name="exp_share">Compartir</string>
     <string name="exp_save_failed">No se pudo guardar</string>
+    <string name="exp_saved_file">Archivo guardado</string>
     <string name="exp_saved_to_downloads">Guardado en Descargas</string>
 
     <!-- == Widgets / servicio (wgt_*, pensvc_*, appsvc_*) == -->
     <string name="wgt_sync_pen">Boli</string>
-    <string name="wgt_sync_server">Servidor</string>
-    <string name="wgt_sync_tap_now">Toca para sincronizar ahora</string>
-    <string name="wgt_sync_server_compact">Servidor: %1$s</string>
-    <string name="wgt_sync_tap_compact">Toca para sync</string>
     <string name="wgt_sync_never">nunca</string>
     <string name="wgt_notebooks_title">Cuadernos</string>
     <string name="wgt_notebooks_empty">Sin cuadernos todavía.</string>
@@ -299,7 +308,6 @@
 
     <!-- Capacidades (IA, corrección, conectores) -->
     <string name="settings_cap_title">Capacidades</string>
-    <string name="settings_cap_intro">Elige quién ejecuta cada función: desactivada, en el teléfono (con tus credenciales locales) o en el servidor. En modo Servidor, si el servidor falla y tienes credenciales locales, lo hace el teléfono y luego se sincroniza.</string>
     <string name="cap_ocr">Transcripción (OCR)</string>
     <string name="cap_ocr_help">Convierte la escritura a texto con título, etiquetas, tareas y fechas.</string>
     <string name="cap_lt">Corrección (LanguageTool)</string>
@@ -314,14 +322,11 @@
     <string name="cap_note_server_failover">El servidor lo hace; si falla y hay credenciales locales, lo hace el teléfono y se sincroniza.</string>
     <string name="cap_note_no_server">Sin servidor disponible (modo local o sin conexión).</string>
     <string name="cap_note_no_phone">Sin credenciales locales: añádelas abajo.</string>
-    <string name="settings_cap_creds_title">Credenciales locales (teléfono)</string>
-    <string name="settings_cap_creds_desc">Se guardan cifradas en el dispositivo. Las contraseñas no se muestran tras guardar.</string>
     <string name="cap_section_webdav">WebDAV (Nextcloud/Obsidian)</string>
     <string name="cap_section_ftp">FTP / SFTP</string>
     <string name="cap_field_ocr_url">URL base (compatible con OpenAI)</string>
     <string name="cap_field_ocr_model">Modelo</string>
     <string name="cap_field_ocr_key">Clave API</string>
-    <string name="cap_field_ocr_instr">Instrucciones (opcional)</string>
     <string name="cap_field_lt_url">URL base de LanguageTool</string>
     <string name="cap_field_lt_user">Usuario (opcional)</string>
     <string name="cap_field_lt_key">Clave API (opcional)</string>
@@ -330,7 +335,6 @@
     <string name="cap_field_user">Usuario</string>
     <string name="cap_field_password">Contraseña</string>
     <string name="cap_field_basepath">Carpeta base</string>
-    <string name="cap_save_creds">Guardar credenciales</string>
     <string name="settings_cap_local_intro">Aquí configuras la versión LOCAL (en el teléfono). El servidor tiene su propia configuración aparte. Por funcionalidad eliges quién la ejecuta: desactivada, en el teléfono (con tus credenciales) o en el servidor.</string>
     <string name="cap_status_off">Desactivado</string>
     <string name="cap_status_phone">Teléfono</string>

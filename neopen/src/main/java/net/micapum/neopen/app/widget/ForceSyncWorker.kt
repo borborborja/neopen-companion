@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import net.micapum.neopen.app.graph
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.core.pen.PenStatus
 import net.micapum.neopen.core.data.AppMode
 
@@ -23,13 +24,16 @@ class ForceSyncWorker(context: Context, params: WorkerParameters) :
         val g = applicationContext.graph
         val pen = g.pen
 
-        if (pen.state.value.status != PenStatus.AUTHORIZED) {
+        // El permiso puede cambiar entre el toque y la ejecución de WorkManager.
+        // Las notas locales se sincronizan incluso cuando no se permite leer el boli.
+        val canReadPen = applicationContext.hasPenAccess()
+        if (canReadPen && pen.state.value.status != PenStatus.AUTHORIZED) {
             withContext(Dispatchers.Main.immediate) { pen.scanAndConnect() }
             withTimeoutOrNull(15_000) {
                 pen.state.first { it.status == PenStatus.AUTHORIZED || it.status == PenStatus.IDLE || it.status == PenStatus.DISCONNECTED }
             }
         }
-        val penOk = pen.state.value.connected && pen.importOfflineMemory()
+        val penOk = !canReadPen || (pen.state.value.connected && pen.importOfflineMemory())
         val persisted = g.awaitPenPersistence()
 
         val r = g.sync.sync()
