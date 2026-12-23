@@ -55,6 +55,15 @@ repos está en `neopen/docs/DESPLIEGUE.md`; aquí va el lado Android.
   Conserva el identificador y el certificado de los APK anteriores, de modo que
   se puede actualizar sin reinstalar. `debug` sigue disponible para desarrollo;
   las rutas de firma de Play y del candidato F-Droid no cambian.
+- **Firma del canal GitHub.** La variante `github` conserva la firma histórica
+  de `debug`. El almacén y sus datos de acceso están en el repositorio público.
+  Esa firma permite comprobar la continuidad de las instalaciones, pero por sí
+  sola no acredita el origen del APK. Distribuye los APK desde un canal de
+  confianza y verifica el resumen SHA-256 por un medio independiente. No uses
+  esta clave para Google Play. Migrar a una clave privada requiere preparar y
+  probar la transición con copias de seguridad y las versiones de Android
+  compatibles. Cambiar la clave directamente impediría actualizar instalaciones
+  anteriores. Consulta la [guía de firma de Android](https://developer.android.com/studio/publish/app-signing).
 - La CI comprueba el APK minificado en un job separado con
   `-PinstrumentedBuildType=github :neopen:connectedGithubAndroidTest`.
 
@@ -65,7 +74,7 @@ repos está en `neopen/docs/DESPLIEGUE.md`; aquí va el lado Android.
   release. Ver [INTEGRATION.md](INTEGRATION.md) y `neopen/docs/DESPLIEGUE.md`.
 - Las correcciones exclusivas de Android tienen versión propia. El manifiesto
   OpenAPI conserva el tag del contrato del servidor utilizado; no se sube su
-  versión solo para igualarla con `versionName`. Android v0.26.1 sigue siendo
+  versión solo para igualarla con `versionName`. Android v0.27.0 sigue siendo
   compatible con el contrato de servidor v0.26.0.
 - La release "latest" (prerelease) se actualiza en cada push a `main`; las versionadas
   (`vX.Y.Z`) son las estables.
@@ -74,6 +83,19 @@ repos está en `neopen/docs/DESPLIEGUE.md`; aquí va el lado Android.
   del servidor, publica también el servidor.
 
 ## Historial de releases relevantes
+
+- **v0.27.0** — Botón Compartir en las hojas, el visor y los widgets. Envío
+  de PDF, PNG, SVG o solo texto. Mejoras en búsqueda, zoom, navegación y temas.
+  Las correcciones de transcripción se guardan en local y se sincronizan en
+  modo completo. Se corrigen los recortes de páginas largas y el tamaño físico
+  del PDF. El acceso al boli se solicita al usar la función. Compatible con
+  servidor v0.26.0, sin migración de Room. `versionCode=43`.
+  - **Antes de actualizar si usas FTPS en el teléfono**, comprueba que el
+    certificado es de confianza para Android y coincide con el servidor
+    configurado. El conector ahora verifica ambas condiciones. Si falla la
+    conexión, revisa el nombre y la cadena de certificados del servidor.
+  - Para las instalaciones de GitHub, instala el APK sobre la versión anterior
+    para conservar los datos. Mantén el mismo canal de distribución y la firma.
 
 - **v0.26.1** — Arranque y scroll optimizados: miniaturas preparadas fuera del
   hilo principal, caché de 24 MiB, listas ligeras y menos cargas repetidas de

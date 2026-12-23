@@ -78,9 +78,9 @@ fun renderPagePdf(
     pressureWidthEnabled: Boolean = false,
     pressureWidthContrast: Float = 2f,
 ): ByteArray {
-    val doc = PdfDocument()
-    addPdfPage(doc, buildModel(strokes, paper, pressureWidthEnabled = pressureWidthEnabled, pressureWidthContrast = pressureWidthContrast), 1)
-    return finishPdf(doc)
+    return createPdf { doc ->
+        addPdfPage(doc, buildModel(strokes, paper, pressureWidthEnabled = pressureWidthEnabled, pressureWidthContrast = pressureWidthContrast), paper, 1)
+    }
 }
 
 /** PDF multipágina: una página por captura (mismo bucle que notebookExport de la web). */
@@ -89,29 +89,51 @@ fun renderNotebookPdf(
     pressureWidthEnabled: Boolean = false,
     pressureWidthContrast: Float = 2f,
 ): ByteArray {
-    val doc = PdfDocument()
-    val models = if (pages.isEmpty()) {
-        listOf(buildModel(emptyList(), null, pressureWidthEnabled = pressureWidthEnabled, pressureWidthContrast = pressureWidthContrast))
-    } else {
-        pages.map { buildModel(it.strokes, it.paper, pressureWidthEnabled = pressureWidthEnabled, pressureWidthContrast = pressureWidthContrast) }
+    return createPdf { doc ->
+        // No retener una segunda copia de todos los puntos del cuaderno.
+        if (pages.isEmpty()) addPdfPage(doc, buildModel(emptyList(), null), null, 1)
+        pages.forEachIndexed { index, page ->
+            val model = buildModel(page.strokes, page.paper, pressureWidthEnabled = pressureWidthEnabled, pressureWidthContrast = pressureWidthContrast)
+            addPdfPage(doc, model, page.paper, index + 1)
+        }
     }
-    models.forEachIndexed { i, m -> addPdfPage(doc, m, i + 1) }
-    return finishPdf(doc)
 }
 
-private fun addPdfPage(doc: PdfDocument, m: RenderModel, pageNumber: Int) {
-    val w = m.width.roundToInt().coerceIn(1, 5000)
-    val h = m.height.roundToInt().coerceIn(1, 5000)
-    val info = PdfDocument.PageInfo.Builder(w, h, pageNumber).create()
+// Igual que en @neopen/shared/pdf. PdfDocument pide puntos, no píxeles de vista previa.
+private const val POINTS_PER_CELL = 2.371f * 72f / 25.4f
+
+internal fun RenderModel.pdfSize(paper: PaperDto?): PageSize {
+    val w = (paper?.width ?: (width / 28f)) * POINTS_PER_CELL
+    val h = (paper?.height ?: (height / 28f)) * POINTS_PER_CELL
+    require(w.isFinite() && h.isFinite() && w > 0 && h > 0)
+    val limit = minOf(1f, 5000f / maxOf(w, h))
+    val pageWidth = (w * limit).roundToInt().coerceAtLeast(1)
+    val pageHeight = (h * limit).roundToInt().coerceAtLeast(1)
+    return PageSize(pageWidth, pageHeight, minOf(pageWidth / width, pageHeight / height))
+}
+
+private fun addPdfPage(doc: PdfDocument, m: RenderModel, paper: PaperDto?, pageNumber: Int) {
+    val size = m.pdfSize(paper)
+    val info = PdfDocument.PageInfo.Builder(size.width, size.height, pageNumber).create()
     val page = doc.startPage(info)
-    page.canvas.drawColor(android.graphics.Color.WHITE)
-    drawModelTo(page.canvas, m)
-    doc.finishPage(page)
+    try {
+        page.canvas.drawColor(android.graphics.Color.WHITE)
+        page.canvas.translate((size.width - m.width * size.scale) / 2f, (size.height - m.height * size.scale) / 2f)
+        page.canvas.scale(size.scale, size.scale)
+        drawModelTo(page.canvas, m)
+    } finally {
+        doc.finishPage(page)
+    }
 }
 
-private fun finishPdf(doc: PdfDocument): ByteArray {
-    val out = ByteArrayOutputStream()
-    doc.writeTo(out)
-    doc.close()
-    return out.toByteArray()
+private fun createPdf(draw: (PdfDocument) -> Unit): ByteArray {
+    val doc = PdfDocument()
+    try {
+        draw(doc)
+        val out = ByteArrayOutputStream()
+        doc.writeTo(out)
+        return out.toByteArray()
+    } finally {
+        doc.close()
+    }
 }

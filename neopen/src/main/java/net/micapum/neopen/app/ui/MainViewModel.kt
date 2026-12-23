@@ -1,9 +1,6 @@
 package net.micapum.neopen.app.ui
 
-import android.Manifest
 import android.app.Application
-import android.content.pm.PackageManager
-import android.os.Build
 import android.net.Uri
 import java.io.File
 import android.graphics.Bitmap
@@ -31,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.micapum.neopen.app.R
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.app.data.Capture
 import net.micapum.neopen.app.data.Notebook
 import net.micapum.neopen.app.data.OfflineImportWarning
@@ -51,6 +49,7 @@ import net.micapum.neopen.core.data.AnchorDto
 import net.micapum.neopen.core.data.ApiFactory
 import net.micapum.neopen.core.data.AppMode
 import net.micapum.neopen.core.data.AppSettings
+import net.micapum.neopen.core.data.canRequestOcr
 import net.micapum.neopen.core.data.BackgroundUploadInput
 import net.micapum.neopen.core.data.FinishModeBody
 import net.micapum.neopen.core.data.CreateSobpScanInput
@@ -170,8 +169,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!canUseStudio()) return@withContext null
         runCatching {
             val s = settings.value
-            val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
-            val file = File(dir, "book-${book.id.filter { it.isLetterOrDigit() || it == '-' }}.${if (recipe) "json" else "pdf"}")
+            val file = newExportTarget(getApplication(), "book-${book.id.filter { it.isLetterOrDigit() || it == '-' }}.${if (recipe) "json" else "pdf"}")
             val body = if (recipe) ApiFactory.create(s.serverUrl).studioBookRecipe(s.password, book.id) else ApiFactory.create(s.serverUrl).studioBookPdf(s.password, book.id)
             body.use { it.byteStream().use { input -> file.outputStream().use { output -> input.copyTo(output) } } }
             file
@@ -503,21 +501,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startForegroundPenReconnect() {
         val cur = graph.currentSettings
         val hasTarget = cur.lockedPenMac.isNotBlank() || cur.knownPens.any { it.mac !in cur.forgottenPens }
-        if (hasTarget && hasBlePermission()) graph.pen.setForegroundReconnect(true)
+        if (hasTarget && getApplication<Application>().hasPenAccess()) graph.pen.setForegroundReconnect(true)
     }
 
     fun stopForegroundPenReconnect() {
         graph.pen.setForegroundReconnect(false)
-    }
-
-    private fun hasBlePermission(): Boolean {
-        val app = getApplication<Application>()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            app.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
-                app.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        } else {
-            app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        }
     }
 
     // Ajustes del boli
@@ -606,20 +594,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- OCR (teléfono / servidor según el conmutador de capacidades) ---
 
-    fun transcribe(captureId: String) {
+    val ocrAvailable = kotlinx.coroutines.flow.combine(settings, online) { current, connected ->
+        current.canRequestOcr(connected)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    suspend fun editTranscription(id: String, original: String, text: String, sync: Boolean): Boolean {
+        val saved = graph.repo.editTranscription(id, original, text, sync)
+        if (saved) graph.syncNow()
+        return saved
+    }
+
+    private val _transcribing = MutableStateFlow(emptySet<String>())
+    val transcribing = _transcribing.asStateFlow()
+
+    fun transcribe(captureId: String, onExisting: (() -> Unit)? = null) {
         viewModelScope.launch {
-            when (graph.dispatcher.runOcr(captureId)) {
-                is OcrOutcome.Failed -> _status.value = getApplication<Application>().getString(R.string.vm_ocr_failed)
-                OcrOutcome.Skipped -> _status.value = getApplication<Application>().getString(R.string.vm_ocr_off)
-                OcrOutcome.Applied -> Unit // el Flow de Room refresca la UI
+            if (captureId in _transcribing.value) return@launch
+            _transcribing.value += captureId
+            try {
+                if (onExisting != null && graph.repo.hasTranscription(captureId)) {
+                    onExisting()
+                    return@launch
+                }
+                when (graph.dispatcher.runOcr(captureId)) {
+                    is OcrOutcome.Failed -> _status.value = getApplication<Application>().getString(R.string.vm_ocr_failed)
+                    OcrOutcome.Skipped -> _status.value = getApplication<Application>().getString(R.string.vm_ocr_off)
+                    OcrOutcome.Applied -> Unit // el Flow de Room refresca la UI
+                }
+            } finally {
+                _transcribing.value -= captureId
             }
         }
     }
 
     // --- Exportar (genera los bytes; la UI los comparte o guarda) ---
 
-    suspend fun exportPage(captureId: String, format: ExportFormat): ExportFile? {
-        val cap = graph.repo.capture(captureId) ?: return null
+    suspend fun exportPage(cap: Capture, format: ExportFormat): ExportFile {
         val bytes = withContext(Dispatchers.IO) {
             val s = settings.value
             when (format) {
@@ -633,7 +643,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun exportNotebookPdf(notebookId: String): ExportFile? {
         val nb = graph.repo.notebook(notebookId) ?: return null
-        val pages = graph.repo.capturesIn(notebookId).first()
+        val pages = graph.repo.capturesIn(notebookId).first().ifEmpty { return null }
         val bytes = withContext(Dispatchers.IO) {
             val s = settings.value
             renderNotebookPdf(pages, s.effectivePressureWidthEnabled, s.effectivePressureWidthContrast)
@@ -852,6 +862,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Oculta lo actual de "Últimas ediciones"; una edición posterior lo trae de vuelta. */
+    fun restoreRecent() {
+        viewModelScope.launch { graph.settings.update(settings.value.copy(recentClearedAt = "")) }
+    }
+
     fun clearRecent() {
         viewModelScope.launch { graph.settings.update(settings.value.copy(recentClearedAt = nowIso())) }
     }
@@ -991,10 +1005,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun fileBaseName(name: String): String {
-        val cleaned = name.trim().replace(Regex("[^\\p{L}\\p{N} _-]"), "").replace(' ', '_').take(60)
-        return cleaned.ifBlank { "neopen" }
-    }
 }
 
 /** Fichero exportado listo para compartir o guardar. */

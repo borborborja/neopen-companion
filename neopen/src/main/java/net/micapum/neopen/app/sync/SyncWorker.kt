@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.flow.first
 import net.micapum.neopen.core.data.AppMode
 import net.micapum.neopen.app.graph
+import net.micapum.neopen.app.hasPenAccess
 import net.micapum.neopen.core.pen.PenStatus
 
 /**
@@ -19,7 +20,7 @@ class SyncWorker(appContext: Context, params: WorkerParameters) :
     override suspend fun doWork(): Result {
         val g = applicationContext.graph
         var penOk = true
-        if (inputData.getBoolean(KEY_IMPORT_OFFLINE, false) &&
+        if (inputData.getBoolean(KEY_IMPORT_OFFLINE, false) && applicationContext.hasPenAccess() &&
             g.pen.state.value.status == PenStatus.AUTHORIZED
         ) {
             penOk = g.pen.importOfflineMemory()

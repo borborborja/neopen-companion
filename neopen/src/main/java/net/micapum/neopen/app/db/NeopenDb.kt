@@ -238,6 +238,9 @@ interface CaptureDao {
     @Query("DELETE FROM captures WHERE id = :id")
     suspend fun deleteById(id: String)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM captures WHERE id = :id AND transcriptionJson IS NOT NULL)")
+    suspend fun hasTranscription(id: String): Boolean
+
     @Query("SELECT * FROM captures WHERE id = :id")
     suspend fun getById(id: String): CaptureEntity?
 
@@ -247,13 +250,13 @@ interface CaptureDao {
     @Query("SELECT * FROM captures ORDER BY importedAt DESC")
     fun observeAll(): Flow<List<CaptureEntity>>
 
-    @Query("SELECT $CAPTURE_SUMMARY_COLUMNS FROM captures WHERE (:clearedAt = '' OR updatedAt > :clearedAt) ORDER BY importedAt DESC LIMIT :limit")
+    @Query("SELECT $CAPTURE_SUMMARY_COLUMNS FROM captures WHERE (:clearedAt = '' OR updatedAt > :clearedAt) ORDER BY updatedAt DESC, importedAt DESC LIMIT :limit")
     fun observeRecentSummaries(limit: Int, clearedAt: String): Flow<List<CaptureSummaryRow>>
 
     @Query("SELECT $CAPTURE_SUMMARY_COLUMNS FROM captures WHERE notebookId = :notebookId ORDER BY position ASC, importedAt ASC")
     fun observeSummariesByNotebook(notebookId: String): Flow<List<CaptureSummaryRow>>
 
-    @Query("SELECT $CAPTURE_SUMMARY_COLUMNS, transcriptionJson FROM captures ORDER BY importedAt DESC")
+    @Query("SELECT $CAPTURE_SUMMARY_COLUMNS, transcriptionJson FROM captures ORDER BY updatedAt DESC, importedAt DESC")
     fun observeSearchRows(): Flow<List<CaptureSearchRow>>
 
     @Query("SELECT CASE WHEN bookInstanceId IS NULL THEN section || '.' || owner || '.' || book || '.' || page ELSE bookInstanceId || ':' || page END AS writingPageKey FROM captures WHERE clonedFrom IS NULL GROUP BY writingPageKey HAVING COUNT(*) > 1")

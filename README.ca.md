@@ -16,7 +16,7 @@
 
 ## Què és
 
-La contrapart Android de [**neopen**](https://github.com/borborborja). Connecta amb el Neo smartpen per **Bluetooth LE**, capta la teva escriptura (en directe i des de la memòria offline del boli) i pot:
+La contrapart Android de [**neopen**](https://github.com/borborborja/neopen). Connecta amb el Neo smartpen per **Bluetooth LE**, capta la teva escriptura (en directe i des de la memòria offline del boli) i pot:
 
 - **Mode servidor** — puja les pàgines al teu servidor neopen, que les arxiva en quaderns i ho manté tot sincronitzat; o
 - **Mode local** — ho desa tot **al mòbil**, sense servidor. Pots vincular un servidor més tard sense perdre res.
@@ -24,18 +24,19 @@ La contrapart Android de [**neopen**](https://github.com/borborborja). Connecta 
 Quaderns, safata, transcripció (amb connexió), detecció de traços superposats i finalitzar pàgines funcionen al dispositiu, igual que a la web.
 
 <p align="center">
-  <img src="assets/screenshots/inbox.png" width="720" alt="app web de neopen (l'app Android alimenta les mateixes notes)" />
+  <img src="assets/screenshots/recent.png" width="270" alt="Últimes edicions a Android" />
+  <img src="assets/screenshots/share.png" width="270" alt="Compartir un full des d’Android" />
 </p>
-
-<p align="center"><sub>L'app web de neopen, on acaben les teves notes. Més captures al repo <a href="https://github.com/borborborja/neopen">neopen</a>.</sub></p>
 
 ## Funcions
 
 - 🖊️ **Captura BLE** de Neo smartpen — en directe i bolcant la memòria offline del boli.
 - 📴 **Mode local** (sense servidor) o **mode servidor** (sync amb neopen).
 - 🗂️ **Quaderns i safata** al dispositiu, organitza i etiqueta.
+- Prem **Compartir** a la llista o al visor i tria PDF, PNG, SVG o només text. El menú del quadern permet compartir tots els fulls en un PDF.
+- Cerca per nom, text o etiqueta i amplia un full amb dos tocs.
 - ⚠️ **Detecció de traços superposats** amb tall per línia de temps, i **finalitzar full** (segellat de forma permanent en reescriure la mateixa pàgina Ncode).
-- 🔤 **Transcripció** via el teu servidor neopen (amb connexió).
+- 🔤 Corregeix una transcripció sense connexió. En mode complet se sincronitza quan recuperes la connexió.
 - 🔔 **Servei en segon pla** opcional per mantenir el boli connectat.
 - 🔒 Contrasenya del servidor **xifrada en repòs** (Android Keystore) i exclosa del backup al núvol.
 - 🌍 Traduïda (16 idiomes) amb temes clar/fosc.
@@ -44,7 +45,7 @@ Quaderns, safata, transcripció (amb connexió), detecció de traços superposat
 
 1. Obre el projecte a **Android Studio** (o compila per CLI amb **JDK 17**).
 2. `minSdk 26`, `targetSdk 34`. Cal un **dispositiu físic** amb BLE (l'emulador no té Bluetooth).
-3. Concedeix els permisos de Bluetooth (i notificacions a Android 13+) en arrencar.
+3. L’aplicació demana accés al Bluetooth en connectar el bolígraf i sol·licita les notificacions en activar els controls que les fan servir.
 
 ```bash
 JAVA_HOME=/ruta/al/jdk-17 ./gradlew :neopen:assembleDebug
@@ -52,7 +53,7 @@ JAVA_HOME=/ruta/al/jdk-17 ./gradlew :neopen:assembleDebug
 
 ### APK (GitHub Actions)
 
-La CI compila un **APK debug** instal·lable a cada push a `main` i a cada PR:
+La CI compila `neopen.apk` amb R8 a cada PR i quan s’actualitza `main`. L’APK manté la signatura de les versions anteriors de GitHub.
 
 - **Artifact**: pestanya *Actions* → run → artefacte APK.
 - **Release**: en pujar un tag `vX.Y.Z`, l'APK s'adjunta a la release de GitHub.

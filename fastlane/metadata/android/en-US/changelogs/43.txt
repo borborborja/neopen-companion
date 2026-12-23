@@ -1,0 +1,1 @@
+Share a page as PDF, PNG or SVG, or send just the text. Search by name, tag or transcription and double-tap to zoom. Edit text offline and sync it when you reconnect in full mode. Navigation and widgets are easier to use. Fixed cropped exports and incorrect PDF print sizes. Compatible with server 0.26.0.

@@ -102,6 +102,30 @@ class SyncEngineRegressionTest {
         assertEquals(0, server.requestCount)
     }
 
+    @Test fun correctionSurvivesFailedPushAndRetriesWithoutRenamingTheNote() = runBlocking {
+        val original = OcrResultDto(title = "Acta", text = "Antes", tags = listOf("taller"))
+        db.captures().upsertOne(entity().copy(transcriptionJson = Json.ocrJson(original)))
+        assertTrue(repo.hasTranscription("server-cap"))
+        assertTrue(repo.editTranscription("server-cap", "Antes", "Después", sync = true))
+        server.enqueue(json("{}", 503))
+        assertFalse(engine.push().ok)
+        assertEquals("Después", repo.capture("server-cap")?.transcription?.text)
+        assertEquals(1, repo.outboxPeek(10).size)
+        val edited = original.copy(text = "Después")
+        val response = capture(name = "Nombre del servidor").dropLast(1) + ""","transcription":${Json.ocrJson(edited)}}"""
+        server.enqueue(json(response))
+        assertTrue(engine.push().ok)
+        repeat(2) {
+            val request = server.takeRequest()
+            assertEquals("PUT", request.method)
+            assertEquals("/api/captures/server-cap/transcription", request.path)
+            assertEquals(TranscriptionPushDto(edited), Json.transcriptionPush.fromJson(request.body.readUtf8()))
+        }
+        assertEquals("Nombre del servidor", repo.capture("server-cap")?.name)
+        assertEquals(edited, repo.capture("server-cap")?.transcription)
+        assertTrue(repo.outboxPeek(1).isEmpty())
+    }
+
     @Test fun temporaryCaptureEditUsesAcknowledgedId() = runBlocking {
         repo.enqueueCreateCapture(input(), entity("local-cap"))
         repo.renameCapture("local-cap", "Offline edit")

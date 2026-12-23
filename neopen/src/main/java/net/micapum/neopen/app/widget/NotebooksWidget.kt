@@ -46,15 +46,8 @@ const val EXTRA_OPEN_TAB = "open_tab"
 const val EXTRA_OPEN_NOTEBOOK = "open_notebook"
 const val TAB_NOTEBOOKS = "notebooks"
 
-private val Bg = ColorProvider(R.color.widget_bg)
-private val OnBg = ColorProvider(R.color.widget_on)
-private val Muted = ColorProvider(R.color.widget_muted)
-private val Accent = ColorProvider(R.color.widget_accent)
-
 private val openTabKey = ActionParameters.Key<String>(EXTRA_OPEN_TAB)
 private val openNotebookKey = ActionParameters.Key<String>(EXTRA_OPEN_NOTEBOOK)
-private val shareKindKey = ActionParameters.Key<String>(EXTRA_SHARE_KIND)
-private val shareIdKey = ActionParameters.Key<String>(EXTRA_SHARE_ID)
 
 class NotebooksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -114,7 +107,7 @@ private fun WidgetUi(context: Context, notebooks: List<Notebook>) {
 @Composable
 private fun NotebookRow(nb: Notebook) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -134,19 +127,7 @@ private fun NotebookRow(nb: Notebook) {
         Spacer(GlanceModifier.width(8.dp))
         Text("${nb.pageCount}", style = TextStyle(color = Muted, fontSize = 13.sp))
         Spacer(GlanceModifier.width(10.dp))
-        Text(
-            "⇪",
-            modifier = GlanceModifier
-                .cornerRadius(12.dp)
-                .background(Accent)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clickable(
-                    actionStartActivity<ShareExportActivity>(
-                        actionParametersOf(shareKindKey to SHARE_KIND_NOTEBOOK, shareIdKey to nb.id),
-                    ),
-                ),
-            style = TextStyle(color = Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold),
-        )
+        if (nb.pageCount > 0) WidgetShare(SHARE_KIND_NOTEBOOK, nb.id, nb.name)
     }
 }
 

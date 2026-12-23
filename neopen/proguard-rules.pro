@@ -33,6 +33,14 @@
 -keep,allowoptimization class net.micapum.neopen.app.NeopenFullAppKt { *; }
 -keep,allowoptimization class net.micapum.neopen.app.render.RenderKt { *; }
 -keep,allowoptimization class net.micapum.neopen.app.render.ExportKt { *; }
+-keep,allowoptimization class net.micapum.neopen.app.ui.DocumentPickerKt {
+    public static android.content.Intent createDocumentIntent(java.lang.String,java.lang.String);
+}
+-keep,allowoptimization class net.micapum.neopen.app.ui.ExportActionsKt {
+    public static java.io.File newExportTarget(android.content.Context,java.lang.String);
+    public static android.content.Intent fileSendIntent(android.content.Context,java.io.File,java.lang.String);
+    public static android.content.Intent textSendIntent(java.lang.String,java.lang.String);
+}
 -keep,allowoptimization class net.micapum.neopen.app.render.PreviewAssetStore { *; }
 -keep,allowoptimization class net.micapum.neopen.app.render.PagePreviewCache { *; }
 -keep,allowoptimization class net.micapum.neopen.app.sync.SyncEngine { public *; }

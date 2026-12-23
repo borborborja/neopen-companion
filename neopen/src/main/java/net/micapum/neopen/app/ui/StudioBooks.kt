@@ -1,6 +1,5 @@
 package net.micapum.neopen.app.ui
 
-import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,9 +14,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.micapum.neopen.app.R
 import net.micapum.neopen.app.data.CachedStudioBook
 import net.micapum.neopen.core.data.*
@@ -140,12 +140,29 @@ private fun StudioBookDialog(vm: MainViewModel, row: CachedStudioBook, rows: Lis
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var downloading by remember { mutableStateOf(false) }
-    val saveLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) scope.launch {
-            downloading = true
-            vm.downloadStudioBook(book)?.let { file -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } } } }
-            downloading = false
+    fun exportBook(recipe: Boolean = false, saveTo: android.net.Uri? = null) {
+        if (downloading) return
+        downloading = true
+        scope.launch {
+            try {
+                exportSafely(ctx, if (saveTo == null) R.string.wgt_share_failed else R.string.exp_save_failed) {
+                    val file = checkNotNull(vm.downloadStudioBook(book, recipe))
+                    if (saveTo != null) {
+                        withContext(Dispatchers.IO) {
+                            writeExport(ctx, saveTo) { out -> file.inputStream().use { it.copyTo(out) } }
+                        }
+                    } else {
+                        val mime = if (recipe) "application/json" else "application/pdf"
+                        showShareSheet(ctx, fileSendIntent(ctx, file, mime))
+                    }
+                }
+            } finally {
+                downloading = false
+            }
         }
+    }
+    val saveLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        if (uri != null) exportBook(saveTo = uri)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -186,22 +203,8 @@ private fun StudioBookDialog(vm: MainViewModel, row: CachedStudioBook, rows: Lis
                 if (downloading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row {
                     TextButton(enabled = book.status == "ready" && !downloading, onClick = { saveLauncher.launch("book-${book.code}.pdf") }) { Text(stringResource(R.string.action_download)) }
-                    TextButton(enabled = book.status == "ready" && !downloading, onClick = { scope.launch {
-                        downloading = true
-                        vm.downloadStudioBook(book)?.let { file ->
-                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/pdf"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, ctx.getString(R.string.action_share)))
-                        }
-                        downloading = false
-                    } }) { Text(stringResource(R.string.action_share)) }
-                    TextButton(enabled = !downloading, onClick = { scope.launch {
-                        downloading = true
-                        vm.downloadStudioBook(book, true)?.let { file ->
-                            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, ctx.getString(R.string.studio_recipe)))
-                        }
-                        downloading = false
-                    } }) { Text(stringResource(R.string.studio_recipe)) }
+                    TextButton(enabled = book.status == "ready" && !downloading, onClick = { exportBook() }) { Text(stringResource(R.string.action_share)) }
+                    TextButton(enabled = !downloading, onClick = { exportBook(recipe = true) }) { Text(stringResource(R.string.studio_recipe)) }
                 }
                 Row {
                     TextButton(enabled = !row.pending && book.status != "deleted", onClick = { renaming = true }) { Text(stringResource(R.string.action_rename)) }

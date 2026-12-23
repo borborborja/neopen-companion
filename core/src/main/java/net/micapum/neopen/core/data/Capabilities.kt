@@ -66,7 +66,14 @@ data class FtpLocalConfig(
     val password: String = "",
     val basePath: String = "/neopen",
 ) {
-    val isUsable get() = url.isNotBlank()
+    val isUsable get() = endpoint != null
+
+    /** Un esquema desconocido nunca debe iniciar una conexión FTP sin cifrar. */
+    internal val endpoint: java.net.URI?
+        get() = runCatching { java.net.URI(url.trim()) }.getOrNull()?.takeIf {
+            it.scheme?.lowercase() in setOf("ftp", "ftps", "sftp") &&
+                !it.host.isNullOrBlank() && (it.port == -1 || it.port in 1..65535)
+        }
 }
 
 /** Disponibilidad de una capacidad en cada lado (para habilitar/atenuar la UI). */
@@ -114,5 +121,15 @@ fun AppSettings.effectiveSource(cap: Capability, serverReachable: Boolean): Capa
         CapabilitySource.OFF -> CapabilitySource.OFF
         CapabilitySource.PHONE -> if (avail.phoneAvailable) CapabilitySource.PHONE else CapabilitySource.OFF
         CapabilitySource.SERVER -> if (avail.serverAvailable) CapabilitySource.SERVER else CapabilitySource.OFF
+    }
+}
+
+/** En modo servidor el dispatcher admite el repliegue local aunque el servidor no responda. */
+fun AppSettings.canRequestOcr(serverReachable: Boolean): Boolean {
+    val availability = availabilityOf(Capability.OCR, serverReachable)
+    return when (ocrSource) {
+        CapabilitySource.OFF -> false
+        CapabilitySource.PHONE -> availability.phoneAvailable
+        CapabilitySource.SERVER -> availability.serverAvailable || availability.phoneAvailable
     }
 }

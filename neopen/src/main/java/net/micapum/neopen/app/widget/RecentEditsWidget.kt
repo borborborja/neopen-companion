@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,22 +36,18 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import net.micapum.neopen.app.MainActivity
 import net.micapum.neopen.app.R
 import net.micapum.neopen.app.data.CaptureSummary
 import net.micapum.neopen.app.graph
 
+const val EXTRA_OPEN_PAGE = "open_page"
+private val openTabKey = ActionParameters.Key<String>(EXTRA_OPEN_TAB)
+private val openPageKey = ActionParameters.Key<String>(EXTRA_OPEN_PAGE)
+
 private val RecentSmall = DpSize(180.dp, 110.dp)
 private val RecentLarge = DpSize(290.dp, 180.dp)
 
-private val Bg = ColorProvider(R.color.widget_bg)
-private val OnBg = ColorProvider(R.color.widget_on)
-private val Muted = ColorProvider(R.color.widget_muted)
-private val Accent = ColorProvider(R.color.widget_accent)
-
-private val shareKindKey = ActionParameters.Key<String>(EXTRA_SHARE_KIND)
-private val shareIdKey = ActionParameters.Key<String>(EXTRA_SHARE_ID)
 
 class RecentEditsWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(RecentSmall, RecentLarge))
@@ -84,7 +79,9 @@ private fun RecentWidgetUi(context: Context, recent: List<CaptureSummary>) {
             .padding(14.dp),
     ) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity<MainActivity>()),
+            modifier = GlanceModifier.fillMaxWidth().clickable(
+                actionStartActivity<MainActivity>(actionParametersOf(openTabKey to "inbox")),
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -110,28 +107,20 @@ private fun RecentWidgetUi(context: Context, recent: List<CaptureSummary>) {
 @Composable
 private fun RecentRow(cap: CaptureSummary) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(ColorProvider(Color(0xFF8B5CF6)))) {}
+        Box(GlanceModifier.size(10.dp).cornerRadius(5.dp).background(Accent)) {}
         Spacer(GlanceModifier.width(8.dp))
-        Column(GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())) {
-            Text(cap.name, style = TextStyle(color = OnBg, fontSize = 13.sp, fontWeight = FontWeight.Medium))
+        Column(
+            GlanceModifier.defaultWeight().clickable(
+                actionStartActivity<MainActivity>(actionParametersOf(openPageKey to cap.id)),
+            ),
+        ) {
+            Text(cap.name, maxLines = 2, style = TextStyle(color = OnBg, fontSize = 13.sp, fontWeight = FontWeight.Medium))
             Text(cap.sobpLabel, style = TextStyle(color = Muted, fontSize = 11.sp))
         }
         Spacer(GlanceModifier.width(8.dp))
-        Text(
-            "⇪",
-            modifier = GlanceModifier
-                .cornerRadius(12.dp)
-                .background(Accent)
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clickable(
-                    actionStartActivity<ShareExportActivity>(
-                        actionParametersOf(shareKindKey to SHARE_KIND_CAPTURE, shareIdKey to cap.id),
-                    ),
-                ),
-            style = TextStyle(color = Bg, fontSize = 12.sp, fontWeight = FontWeight.Bold),
-        )
+        WidgetShare(SHARE_KIND_CAPTURE, cap.id, cap.name)
     }
 }

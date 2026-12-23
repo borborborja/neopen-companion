@@ -3,6 +3,7 @@ package net.micapum.neopen.core.capability
 import com.jcraft.jsch.ChannelSftp
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.SftpException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.micapum.neopen.core.data.FtpLocalConfig
@@ -10,7 +11,7 @@ import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPSClient
 import java.io.ByteArrayInputStream
-import java.net.URI
+import java.time.Duration
 import java.util.Properties
 
 /**
@@ -33,13 +34,14 @@ class FtpConnector(private val cfg: FtpLocalConfig) : FileConnector {
     private val basePath = ConnectorPaths.normalizeDir(cfg.basePath)
 
     init {
-        val uri = URI(cfg.url)
+        val uri = requireNotNull(cfg.endpoint) { "URL de FTP no válida" }
         protocol = when (uri.scheme?.lowercase()) {
             "sftp" -> Protocol.SFTP
             "ftps" -> Protocol.FTPS
-            else -> Protocol.FTP
+            "ftp" -> Protocol.FTP
+            else -> error("Protocolo de FTP no válido")
         }
-        host = uri.host ?: ""
+        host = uri.host.removeSurrounding("[", "]")
         port = if (uri.port > 0) uri.port else if (protocol == Protocol.SFTP) 22 else 21
     }
 
@@ -68,8 +70,9 @@ class FtpConnector(private val cfg: FtpLocalConfig) : FileConnector {
     }
 
     private fun deleteFtp(remotePath: String) = withFtp { client ->
-        client.deleteFile(remotePath) // 550 = no existe → idempotente, no lanzamos
-        Unit
+        if (!client.deleteFile(remotePath) && client.replyCode != 550) {
+            throw java.io.IOException("FTP DELETE ${client.replyCode}")
+        }
     }
 
     /** makeDirectory de cada ancestro (ignora "ya existe"). */
@@ -82,13 +85,29 @@ class FtpConnector(private val cfg: FtpLocalConfig) : FileConnector {
         }
     }
 
+    internal fun ftpClient(): FTPClient {
+        val client = when (protocol) {
+            Protocol.FTPS -> FTPSClient(port == 990).apply {
+                // Usar las autoridades de confianza del sistema y comprobar el nombre del servidor.
+                setTrustManager(null)
+                setEndpointCheckingEnabled(true)
+            }
+            Protocol.FTP -> FTPClient()
+            Protocol.SFTP -> error("SFTP requiere una sesión SSH")
+        }
+        client.connectTimeout = 15_000
+        client.defaultTimeout = 30_000
+        client.setDataTimeout(Duration.ofSeconds(30))
+        return client
+    }
+
     private fun <T> withFtp(fn: (FTPClient) -> T): T {
-        val client = if (protocol == Protocol.FTPS) FTPSClient(port == 990) else FTPClient()
+        val client = ftpClient()
         try {
             client.connect(host, port)
             if (!client.login(cfg.username, cfg.password)) throw RuntimeException("FTP login")
             client.enterLocalPassiveMode()
-            client.setFileType(FTP.BINARY_FILE_TYPE)
+            if (!client.setFileType(FTP.BINARY_FILE_TYPE)) throw java.io.IOException("FTP TYPE ${client.replyCode}")
             if (client is FTPSClient) {
                 client.execPBSZ(0)
                 client.execPROT("P")
@@ -108,8 +127,11 @@ class FtpConnector(private val cfg: FtpLocalConfig) : FileConnector {
     }
 
     private fun deleteSftp(remotePath: String) = withSftp { ch ->
-        runCatching { ch.rm(remotePath) } // no existe → idempotente
-        Unit
+        try {
+            ch.rm(remotePath)
+        } catch (failure: SftpException) {
+            if (failure.id != ChannelSftp.SSH_FX_NO_SUCH_FILE) throw failure
+        }
     }
 
     /** Crea cada carpeta ancestro si falta (stat → mkdir). */

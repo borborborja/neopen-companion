@@ -1,6 +1,7 @@
 package net.micapum.neopen.app.data
 
 import androidx.room.withTransaction
+import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
@@ -140,17 +141,19 @@ class NeopenRepository(private val db: NeopenDb) {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun searchCaptureSummaries(query: String): Flow<List<CaptureSummary>> =
         db.captures().observeSearchRows().mapLatest { rows ->
-            val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val terms = searchKey(query.trim()).split(Regex("\\s+")).filter { it.isNotEmpty() }
             buildList {
                 for (row in rows) {
                     currentCoroutineContext().ensureActive()
                     val tags = Json.tags(row.summary.tagsJson)
                     val ocr = Json.ocrOf(row.transcriptionJson)
                     val haystack = buildString {
-                        append(row.summary.name.lowercase())
-                        ocr?.let { append(' ').append(it.title?.lowercase().orEmpty()).append(' ').append(it.text?.lowercase().orEmpty()) }
-                        for (tag in tags) append(' ').append(tag.lowercase())
-                    }
+                        append(row.summary.name)
+                        ocr?.let { append(' ').append(it.title.orEmpty()).append(' ').append(it.text.orEmpty()) }
+                        for (tag in tags + ocr?.tags.orEmpty()) {
+                            if (!tag.startsWith("no-sync")) append(' ').append(tag)
+                        }
+                    }.let(::searchKey)
                     if (terms.all { haystack.contains(it) }) add(row.summary.toDomain())
                 }
             }
@@ -167,6 +170,8 @@ class NeopenRepository(private val db: NeopenDb) {
 
     fun capturesIn(notebookId: String): Flow<List<Capture>> =
         db.captures().observeByNotebook(notebookId).map { rows -> rows.map { it.toDomain() } }.flowOn(Dispatchers.Default)
+
+    suspend fun hasTranscription(id: String) = db.captures().hasTranscription(id)
 
     suspend fun capture(id: String): Capture? = withContext(Dispatchers.Default) { db.captures().getById(id)?.toDomain() }
 
@@ -263,6 +268,23 @@ class NeopenRepository(private val db: NeopenDb) {
     // --- Mutaciones locales optimistas (Room + outbox) -------------------------
 
     private fun nowIso(): String = Instant.now().toString()
+
+    /** La corrección y su envío pendiente se guardan juntos. Conserva los demás campos de la última lectura. */
+    suspend fun editTranscription(id: String, original: String, text: String, sync: Boolean): Boolean =
+        db.withTransaction {
+            val row = db.captures().getById(id) ?: return@withTransaction false
+            val result = Json.ocrOf(row.transcriptionJson) ?: return@withTransaction false
+            if (result.text != original || text.isBlank()) return@withTransaction false
+            if (original == text) return@withTransaction true
+            val edited = result.copy(text = text)
+            db.captures().upsertOne(row.copy(transcriptionJson = Json.ocrJson(edited), updatedAt = nowIso()))
+            if (sync) {
+                // PUT exige un título de texto, aunque el OCR de una versión anterior no lo incluyera.
+                val push = TranscriptionPushDto(edited.copy(title = edited.title.orEmpty()))
+                enqueue(OutboxKind.PUSH_TRANSCRIPTION, id, Json.transcriptionPush.toJson(push))
+            }
+            true
+        }
 
     suspend fun renameCapture(id: String, name: String) = db.withTransaction {
         val e = db.captures().getById(id) ?: return@withTransaction
@@ -1125,3 +1147,7 @@ class NeopenRepository(private val db: NeopenDb) {
         db.captures().upsertOne(dto.toEntity())
     }
 }
+
+private val accents = Regex("[\u0300-\u036f]")
+private fun searchKey(text: String): String =
+    Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(accents, "")

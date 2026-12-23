@@ -2,6 +2,8 @@ package net.micapum.neopen.app.render
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import kotlin.math.ceil
+import kotlin.math.sqrt
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -156,16 +158,40 @@ fun rasterizePng(
         pressureWidthEnabled = pressureWidthEnabled,
         pressureWidthContrast = pressureWidthContrast,
     )
-    val w = m.width.toInt().coerceIn(1, 6000)
-    val h = m.height.toInt().coerceIn(1, 6000)
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bmp)
-    canvas.drawColor(android.graphics.Color.WHITE)
-    drawModelTo(canvas, m)
-    val out = java.io.ByteArrayOutputStream()
-    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-    bmp.recycle()
-    return out.toByteArray()
+    // Limitar las dimensiones sin escalar también la tinta recortaba incluso un A4.
+    // Reserva como máximo un tercio del heap para el bitmap ARGB, dejando espacio
+    // para los trazos, la UI y el compresor.
+    val maxPixels = minOf(16_000_000L, Runtime.getRuntime().maxMemory() / 12)
+    val size = m.fitPage(6000, maxPixels)
+    val bmp = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+    return try {
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.scale(size.scale, size.scale)
+        drawModelTo(canvas, m)
+        val out = java.io.ByteArrayOutputStream()
+        check(bmp.compress(Bitmap.CompressFormat.PNG, 100, out))
+        out.toByteArray()
+    } finally {
+        bmp.recycle()
+    }
+}
+
+internal data class PageSize(val width: Int, val height: Int, val scale: Float)
+
+/** Misma escala en los dos ejes para conservar proporción, márgenes y grosor. */
+internal fun RenderModel.fitPage(maxSide: Int, maxPixels: Long = Long.MAX_VALUE): PageSize {
+    require(width.isFinite() && height.isFinite() && width > 0 && height > 0)
+    val scale = minOf(
+        1f,
+        maxSide / maxOf(width, height),
+        sqrt(maxPixels / (width.toDouble() * height)).toFloat(),
+    )
+    return PageSize(
+        ceil(width * scale).toInt().coerceIn(1, maxSide),
+        ceil(height * scale).toInt().coerceIn(1, maxSide),
+        scale,
+    )
 }
 
 /** Ids del catálogo de fondos preestablecidos (espejo de BG_PRESETS de la web). */
@@ -276,7 +302,6 @@ fun InkCanvas(
     strokes: List<StrokeDto>,
     paper: PaperDto?,
     modifier: Modifier = Modifier,
-    inkColor: Color = Color(0xFF111111),
     bgImage: ImageBitmap? = null,
     bgPreset: String? = null,
     pressureWidthEnabled: Boolean = false,
