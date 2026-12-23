@@ -25,8 +25,9 @@ El ecosistema son **dos repos** que evolucionan juntos:
 
   La versión de Android es independiente de la versión de su contrato de
   servidor: una corrección exclusiva del cliente puede publicarse sin cambiar
-  el snapshot ni publicar el servidor. **Android v0.26.1** mantiene el contrato
-  **servidor v0.26.0**, sin cambios de endpoints, DTOs ni esquema Room.
+  el snapshot ni publicar el servidor. **Android v0.27.0** mantiene el contrato
+  **servidor v0.26.0**. El servidor v0.27.0 cambia la versión declarada y
+  conserva los mismos endpoints y DTOs. Esta versión de Android mantiene el esquema Room.
 
 - **Cliente Android**: `core/src/main/java/net/micapum/neopen/core/data/Api.kt`
   (interfaz Retrofit `NeopenApi` + DTOs Moshi). `ApiFactory.create(baseUrl)` lo
@@ -48,8 +49,8 @@ así que un desajuste **falla en silencio** (no rompe el build, pero el dato se 
   notebooks (`POST/PATCH/DELETE`), `PUT /api/notebooks/:id/order`, etc. Todo pasa por
   el **outbox** (`SyncEngine`).
 - **OCR**: `POST /api/captures/:id/transcribe` (modo Servidor).
-- **OCR failover**: `PUT /api/captures/:id/transcription` — sube una transcripción
-  hecha en el teléfono. **Añadido en `neopen` v0.21.0.** Si el servidor es anterior,
+- **Correcciones y OCR de respaldo**. `PUT /api/captures/:id/transcription`
+  envía el texto corregido o generado en el teléfono. **Añadido en `neopen` v0.21.0.** Si el servidor es anterior,
   devuelve 404 y la operación se conserva pendiente con error (no se pierde la
   transcripción local). Actualizar el servidor antes de reintentar.
 - **Vinculación local→servidor**: `PUT /api/migration` recibe como máximo un

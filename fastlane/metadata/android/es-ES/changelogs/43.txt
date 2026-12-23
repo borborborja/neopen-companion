@@ -1,0 +1,1 @@
+Comparte una hoja como PDF, PNG o SVG, o envía solo el texto. Busca por nombre, etiqueta o transcripción y amplía la página con dos toques. Corrige el texto sin conexión y sincronízalo al volver a conectarte en modo completo. Mejoran la navegación y los widgets. Se corrigen los recortes al exportar y el tamaño del PDF al imprimir. Compatible con el servidor 0.26.0.

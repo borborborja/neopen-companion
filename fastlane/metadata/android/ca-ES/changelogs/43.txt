@@ -1,0 +1,1 @@
+Comparteix un full en PDF, PNG o SVG, o envia només el text. Cerca per nom, etiqueta o transcripció i amplia el full amb dos tocs. Corregeix el text sense connexió i sincronitza’l quan et tornis a connectar en mode complet. Milloren la navegació i els ginys. Es corregeixen els retalls en exportar i la mida del PDF en imprimir. Compatible amb el servidor 0.26.0.

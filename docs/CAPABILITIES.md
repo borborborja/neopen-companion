@@ -61,8 +61,16 @@ sube luego al servidor:
   `TranscriptionPushDto` desde la captura local ya aplicada.
 - `SyncEngine.runOp` lo drena: `api.putTranscription(...)` →
   **`PUT /api/captures/:id/transcription`** (endpoint del servidor; lo añadimos en
-  `neopen` v0.21.0). Si el servidor es antiguo y devuelve 404, la op se **descarta**
-  (no rompe nada; la transcripción local ya está aplicada).
+  `neopen` v0.21.0). Un error HTTP, incluido el 404 de un servidor antiguo,
+  deja la operación pendiente y conserva la copia local.
+
+### Corregir una transcripción existente
+
+La corrección manual funciona incluso con el proveedor OCR desactivado.
+`NeopenRepository.editTranscription` comprueba el texto original y guarda el
+nuevo en Room conservando los metadatos. En modo local termina ahí. En modo
+completo, la misma transacción añade `PUSH_TRANSCRIPTION` al outbox. El cambio
+viaja por el mismo endpoint que una transcripción obtenida en el móvil.
 
 > ⚠️ El failover de la transcripción **depende de que el servidor tenga el endpoint
 > `PUT /api/captures/:id/transcription`**. Ver [INTEGRATION.md](INTEGRATION.md).
@@ -106,3 +114,15 @@ locales (`MainViewModel.importServerConfig`).
   servidor; `CapabilityDispatcher.runServer` pasa `instructions = null`.
 - **Los secretos nunca se importan** (el servidor no los expone): la UI avisa.
 - **rclone y SMTP son solo servidor** (rclone es un binario Go inviable en Android).
+
+
+## Destinos FTP
+
+Usa una URL con servidor y esquema `ftp://`, `ftps://` o `sftp://`. La app
+rechaza otros esquemas. Con FTPS el certificado debe corresponder al nombre
+del servidor y proceder de una autoridad de confianza del sistema. Si tu
+instalación utiliza un certificado privado, comprueba la configuración de
+confianza antes de actualizar. El puerto 990 usa FTPS implícito.
+
+La configuración de Commons Net se basa en
+[FTPSClient](https://commons.apache.org/proper/commons-net/apidocs/org/apache/commons/net/ftp/FTPSClient.html).
